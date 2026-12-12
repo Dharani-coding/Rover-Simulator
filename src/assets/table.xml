@@ -17,6 +17,9 @@
     <material name="wood" rgba="0.55 0.38 0.22 1"/>
     <material name="board" rgba="0.96 0.94 0.88 1"/>
     <material name="line" rgba="0.2 0.2 0.2 1"/>
+    <material name="robot_body" rgba="0.15 0.39 0.92 1"/>
+    <material name="robot_wheel" rgba="0.1 0.1 0.1 1"/>
+    <material name="robot_front" rgba="0.95 0.3 0.2 1"/>
   </asset>
 
   <worldbody>
@@ -31,6 +34,20 @@
       <geom name="leg_nw" type="box" pos="-${leg_offset} ${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
       <geom name="leg_se" type="box" pos="${leg_offset} -${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
       <geom name="leg_sw" type="box" pos="-${leg_offset} -${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
+    </body>
+
+    <!--
+      Robot: one box chassis + 4 wheels, footprint = half a grid cell.
+      Local frame: +x is the robot's front, origin on the board surface.
+      Mocap body so its pose can be set directly from Python.
+    -->
+    <body name="robot" mocap="true" pos="${robot_x} ${robot_y} ${robot_z}" quat="${robot_quat}">
+      <geom name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}" material="robot_body"/>
+      <geom name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002" material="robot_front"/>
+      <geom name="wheel_fl" type="cylinder" pos="${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom name="wheel_fr" type="cylinder" pos="${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom name="wheel_rl" type="cylinder" pos="-${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom name="wheel_rr" type="cylinder" pos="-${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
     </body>
 
     <camera name="aerial" pos="0 0 ${camera_z}" fovy="${camera_fovy}"/>

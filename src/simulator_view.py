@@ -15,7 +15,24 @@ TABLE_HEIGHT = 0.75
 LINE_WIDTH = 0.004
 CAMERA_FOVY = 45  # degrees
 MAX_RENDER_PX = 2048
+ROBOT_SIZE = CELL_SIZE / 2  # robot footprint (length and width, wheels included)
+WHEEL_RADIUS = ROBOT_SIZE * 0.18
+WHEEL_HALF_WIDTH = ROBOT_SIZE * 0.07
+# Yaw (degrees, about +z) for each facing; the robot's front is its local +x.
+FACING_YAW = {"EAST": 0, "NORTH": 90, "WEST": 180, "SOUTH": 270}
 TABLE_XML_PATH = Path(__file__).parent / "assets" / "table.xml"
+
+
+def cell_center(x: int, y: int, grid_size: int) -> tuple[float, float]:
+    """World (x, y) of the centre of grid cell (x, y)."""
+    half = grid_size * CELL_SIZE / 2
+    return -half + (x + 0.5) * CELL_SIZE, -half + (y + 0.5) * CELL_SIZE
+
+
+def yaw_quat(degrees: float) -> tuple[float, float, float, float]:
+    """MuJoCo (w, x, y, z) quaternion for a rotation about +z."""
+    a = math.radians(degrees) / 2
+    return math.cos(a), 0.0, 0.0, math.sin(a)
 
 
 def build_table_xml(grid_size: int) -> str:
@@ -42,6 +59,13 @@ def build_table_xml(grid_size: int) -> str:
     # Camera far enough above the table for the whole top to fit in view.
     cam_z = top_z + 1.1 * top_half / math.tan(math.radians(CAMERA_FOVY / 2))
 
+    r = ROBOT_SIZE / 2
+    chassis_hx = r
+    chassis_hy = r - 2 * WHEEL_HALF_WIDTH
+    chassis_hz = ROBOT_SIZE * 0.18
+    chassis_z = WHEEL_RADIUS + chassis_hz * 0.6
+    robot_x, robot_y = cell_center(0, 0, grid_size)
+
     template = Template(TABLE_XML_PATH.read_text(encoding="utf-8"))
     return template.substitute(
         max_render_px=MAX_RENDER_PX,
@@ -54,6 +78,22 @@ def build_table_xml(grid_size: int) -> str:
         leg_offset=top_half - 0.05,
         leg_z=(top_z - 0.04) / 2,
         leg_half_height=(top_z - 0.04) / 2,
+        robot_x=robot_x,
+        robot_y=robot_y,
+        robot_z=top_z + 0.0005,
+        robot_quat=" ".join(str(v) for v in yaw_quat(FACING_YAW["NORTH"])),
+        chassis_z=chassis_z,
+        chassis_hx=chassis_hx,
+        chassis_hy=chassis_hy,
+        chassis_hz=chassis_hz,
+        marker_x=chassis_hx * 0.6,
+        marker_z=chassis_z + chassis_hz,
+        marker_hx=chassis_hx * 0.3,
+        marker_hy=chassis_hy * 0.5,
+        wheel_x=r - WHEEL_RADIUS,
+        wheel_y=chassis_hy + WHEEL_HALF_WIDTH,
+        wheel_r=WHEEL_RADIUS,
+        wheel_hw=WHEEL_HALF_WIDTH,
         camera_z=cam_z,
         camera_fovy=CAMERA_FOVY,
     )
@@ -77,6 +117,7 @@ class MujocoSimulatorView(QLabel):
         self.setMouseTracking(False)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
+        self.grid_size = grid_size
         self.model = mujoco.MjModel.from_xml_string(build_table_xml(grid_size))
         self.data = mujoco.MjData(self.model)
         mujoco.mj_forward(self.model, self.data)
@@ -92,6 +133,16 @@ class MujocoSimulatorView(QLabel):
         self.camera = mujoco.MjvCamera()
         self.reset_camera()
 
+    # --- robot ------------------------------------------------------------
+    def set_robot_pose(self, x: int, y: int, facing: str) -> None:
+        """Move the robot to grid cell (x, y) facing NORTH/EAST/SOUTH/WEST."""
+        mocap_id = self.model.body("robot").mocapid[0]
+        wx, wy = cell_center(x, y, self.grid_size)
+        self.data.mocap_pos[mocap_id][:2] = (wx, wy)
+        self.data.mocap_quat[mocap_id] = yaw_quat(FACING_YAW[facing])
+        mujoco.mj_forward(self.model, self.data)
+        self.request_render()
+
     # --- camera -----------------------------------------------------------
     def reset_camera(self) -> None:
         """Free camera matching the XML's top-down 'aerial' camera, NORTH up."""
@@ -99,9 +150,9 @@ class MujocoSimulatorView(QLabel):
         board_z = self.model.geom("board").pos[2]
         self.camera.type = mujoco.mjtCamera.mjCAMERA_FREE
         self.camera.lookat[:] = (0.0, 0.0, board_z)
-        self.camera.distance = float(aerial.pos[2] - board_z)
+        self.camera.distance = float(aerial.pos[2] - board_z) + 0.3
         self.camera.azimuth = 90.0  # screen-up points along +y (NORTH)
-        self.camera.elevation = -89.9  # straight down (exactly -90 is degenerate)
+        self.camera.elevation = -60.0
         self.request_render()
 
     def request_render(self) -> None:
