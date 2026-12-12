@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from simulator_view import MujocoSimulatorView
+
 GRID_SIZE = 5
 DIRECTIONS = ["NORTH", "EAST", "SOUTH", "WEST"]
 
@@ -65,12 +67,16 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(14, 14, 14, 14)
         root_layout.setSpacing(20)
 
-        # Left column: simulator view (2/3 of the width), blank for now
+        # Left column: simulator view (2/3 of the width)
         sim_layout = QVBoxLayout()
         sim_layout.setSpacing(16)
         sim_layout.addWidget(section_title("Simulator View"))
         self.simulator_view = QFrame()
         self.simulator_view.setObjectName("simulatorView")
+        view_layout = QVBoxLayout(self.simulator_view)
+        view_layout.setContentsMargins(8, 8, 8, 8)
+        self.mujoco_view = MujocoSimulatorView(GRID_SIZE)
+        view_layout.addWidget(self.mujoco_view)
         sim_layout.addWidget(self.simulator_view, stretch=1)
         root_layout.addLayout(sim_layout, stretch=2)
 
