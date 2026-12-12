@@ -35,7 +35,7 @@ QComboBox {
 }
 QPushButton {
     background: #2563eb; color: #fff; border: 1px solid #2563eb; border-radius: 20px;
-    padding: 8px; min-height: 22px; font-weight: 600;
+    padding: 8px; min-height: 22px; font-weight: 600; max-width: 120px; 
 }
 QPushButton:hover { border-color: #60a5fa; }
 QPushButton:pressed { background: #60a5fa; border-color: #60a5fa; }
@@ -79,6 +79,23 @@ class MainWindow(QMainWindow):
         layout.setSpacing(16)
         root_layout.addLayout(layout, stretch=1)
 
+        # --- Movement controls ---
+        layout.addWidget(section_title("Movement controls"))
+        controls = QGridLayout()
+        controls.setHorizontalSpacing(12)
+        controls.setVerticalSpacing(10)
+        self.move_button = QPushButton("↑  MOVE")
+        self.left_button = QPushButton("LEFT")
+        self.right_button = QPushButton("RIGHT")
+        controls.addWidget(self.move_button, 0, 1)
+        controls.addWidget(self.left_button, 1, 0)
+        controls.addWidget(self.right_button, 1, 2)
+        for col in range(3):
+            controls.setColumnStretch(col, 1)
+        layout.addLayout(controls)
+
+        layout.addWidget(separator())
+
         # --- Robot placement ---
         layout.addWidget(section_title("Robot placement"))
         placement = QGridLayout()
@@ -103,35 +120,15 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(separator())
 
-        # --- Movement controls ---
-        layout.addWidget(section_title("Movement controls"))
-        controls = QGridLayout()
-        controls.setHorizontalSpacing(12)
-        controls.setVerticalSpacing(10)
-        self.move_button = QPushButton("↑  MOVE")
-        self.left_button = QPushButton("LEFT")
-        self.report_button = QPushButton("REPORT")
-        self.right_button = QPushButton("RIGHT")
-        controls.addWidget(self.move_button, 0, 1)
-        controls.addWidget(self.left_button, 1, 0)
-        controls.addWidget(self.report_button, 1, 1)
-        controls.addWidget(self.right_button, 1, 2)
-        for col in range(3):
-            controls.setColumnStretch(col, 1)
-        layout.addLayout(controls)
-
-        layout.addWidget(separator())
-
         # --- Robot status ---
         status_header = QHBoxLayout()
-        status_header.addWidget(section_title("Robot status"))
+        status_header.addWidget(section_title("Robot Status Report"))
         status_header.addStretch()
-        self.status_badge = QLabel("Placed")
-        self.status_badge.setObjectName("badge")
-        status_header.addWidget(self.status_badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.report_button = QPushButton("REPORT")
         layout.addLayout(status_header)
+        layout.addWidget(self.report_button)
 
-        self.status_text = QLabel("Position: (0, 0) · Facing: NORTH")
+        self.status_text = QLabel("Output: 3,3,NORTH")
         self.status_text.setObjectName("statusText")
         layout.addWidget(self.status_text)
         layout.addStretch()  # keep controls pinned to the top
