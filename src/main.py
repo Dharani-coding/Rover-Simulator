@@ -1,6 +1,8 @@
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -16,6 +18,8 @@ from PyQt6.QtWidgets import (
 
 from simulator_view import MujocoSimulatorView
 
+APP_NAME = "RoverSim"
+APP_ICON_PATH = Path(__file__).resolve().parent.parent / "images" / "RoverSim_icon.jpeg"
 GRID_SIZE = 5
 DIRECTIONS = ["NORTH", "EAST", "SOUTH", "WEST"]
 
@@ -59,7 +63,7 @@ def separator() -> QFrame:
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Toy Robot Simulator")
+        self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 
         root = QWidget()
@@ -143,7 +147,17 @@ class MainWindow(QMainWindow):
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        # Give the app its own taskbar identity so Windows shows the RoverSim
+        # icon instead of the Python interpreter's icon.
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
+
     app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setApplicationDisplayName(APP_NAME)
+    app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(STYLESHEET)
     window = MainWindow()
     window.showMaximized()
