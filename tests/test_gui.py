@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 from main import MainWindow  # noqa: E402
 from command_interface import CommandInterface  # noqa: E402
 from robotics import Direction, GridMap, RobotPose, RoverRobot  # noqa: E402
-from simulator_view import cell_center  # noqa: E402
+from simulation import cell_center  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -38,15 +38,13 @@ def place(window: MainWindow, x: int, y: int, facing: Direction) -> None:
 
 
 def view_robot_xy(window: MainWindow) -> tuple[float, float]:
-    view = window.mujoco_view
-    mocap_id = view.model.body("robot").mocapid[0]
-    x, y, _ = view.data.mocap_pos[mocap_id]
-    return float(x), float(y)
+    x, y, _ = window.simulation.get_robot_world_pose()
+    return x, y
 
 
 class TestBeforePlace:
     def test_robot_hidden_and_not_placed(self, window):
-        assert not window.mujoco_view.robot_visible
+        assert not window.simulation.robot_visible
         assert window.status_badge.text() == "Not placed"
         assert window.commands.robot.get_position() is None
 
@@ -65,7 +63,7 @@ class TestPlace:
         place(window, 1, 2, Direction.EAST)
 
         assert window.commands.robot.get_position() == RobotPose(1, 2, Direction.EAST)
-        assert window.mujoco_view.robot_visible
+        assert window.simulation.robot_visible
         assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, window.commands.grid))
         assert window.status_badge.text() == "Placed"
         assert window.move_button.isEnabled()
@@ -137,9 +135,9 @@ class TestGridSize:
         assert wide_window.y_combo.count() == 3
 
     def test_board_size_matches_grid(self, wide_window):
-        from simulator_view import CELL_SIZE
+        from simulation.mujoco_simulation import CELL_SIZE
 
-        board = wide_window.mujoco_view.model.geom("board")
+        board = wide_window.simulation.model.geom("board")
         assert board.size[0] == pytest.approx(7 * CELL_SIZE / 2)
         assert board.size[1] == pytest.approx(3 * CELL_SIZE / 2)
 
@@ -148,8 +146,28 @@ class TestGridSize:
         assert view_robot_xy(wide_window) == pytest.approx(cell_center(6, 2, wide_window.commands.grid))
 
     def test_far_corner_cell_is_inside_board(self, wide_window):
-        from simulator_view import CELL_SIZE
+        from simulation.mujoco_simulation import CELL_SIZE
 
         x, y = cell_center(6, 2, wide_window.commands.grid)
         assert x == pytest.approx(7 * CELL_SIZE / 2 - CELL_SIZE / 2)
         assert y == pytest.approx(3 * CELL_SIZE / 2 - CELL_SIZE / 2)
+
+
+class TestSharedSimulation:
+    def test_view_renders_the_window_simulation(self, window):
+        assert window.simulation_view.simulation is window.simulation
+
+    def test_uses_given_simulation(self, app):
+        from simulation import MujocoSimulation
+
+        commands = CommandInterface(RoverRobot(), GridMap())
+        sim = MujocoSimulation(commands.grid)
+        win = MainWindow(commands, sim)
+        try:
+            place(win, 2, 3, Direction.WEST)
+            x, y, yaw = sim.get_robot_world_pose()
+            assert (x, y) == pytest.approx(cell_center(2, 3, commands.grid))
+            assert yaw == pytest.approx(180)
+        finally:
+            win.close()
+            win.deleteLater()

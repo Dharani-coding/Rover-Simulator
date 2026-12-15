@@ -18,7 +18,8 @@ from PyQt6.QtWidgets import (
 
 from command_interface import CommandInterface
 from robotics import Direction, GridMap, RoverRobot
-from simulator_view import MujocoSimulatorView
+from simulation import MujocoSimulation
+from simulation.simulation_view import SimulationView
 
 APP_NAME = "RoverSim"
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "images" / "RoverSim_icon.jpeg"
@@ -75,10 +76,15 @@ def set_style_property(widget: QWidget, name: str, value: str) -> None:
 class MainWindow(QMainWindow):
     """Control panel and 3D view. All commands go through CommandInterface."""
 
-    def __init__(self, command_interface: CommandInterface | None = None) -> None:
+    def __init__(
+        self,
+        command_interface: CommandInterface | None = None,
+        simulation: MujocoSimulation | None = None,
+    ) -> None:
         super().__init__()
         self.commands = command_interface or CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
         grid = self.commands.grid  # single source of truth for the table size
+        self.simulation = simulation or MujocoSimulation(grid)
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 
@@ -91,13 +97,13 @@ class MainWindow(QMainWindow):
         sim_layout = QVBoxLayout()
         sim_layout.setSpacing(16)
         sim_layout.addWidget(section_title("Simulator View"))
-        self.simulator_view = QFrame()
-        self.simulator_view.setObjectName("simulatorView")
-        view_layout = QVBoxLayout(self.simulator_view)
+        view_frame = QFrame()
+        view_frame.setObjectName("simulatorView")
+        view_layout = QVBoxLayout(view_frame)
         view_layout.setContentsMargins(8, 8, 8, 8)
-        self.mujoco_view = MujocoSimulatorView(grid)
-        view_layout.addWidget(self.mujoco_view)
-        sim_layout.addWidget(self.simulator_view, stretch=1)
+        self.simulation_view = SimulationView(self.simulation)
+        view_layout.addWidget(self.simulation_view)
+        sim_layout.addWidget(view_frame, stretch=1)
         root_layout.addLayout(sim_layout, stretch=2)
 
         # Right column: controls (1/3 of the width)
@@ -218,8 +224,8 @@ class MainWindow(QMainWindow):
         placed = pose is not None
 
         if placed:
-            self.mujoco_view.set_robot_pose(pose.x, pose.y, pose.facing.name)
-        self.mujoco_view.set_robot_visible(placed)
+            self.simulation.set_robot_pose(pose.x, pose.y, pose.facing)
+        self.simulation.set_robot_visible(placed)
 
         self.status_badge.setText("Placed" if placed else "Not placed")
         set_style_property(self.status_badge, "placed", "true" if placed else "false")
@@ -246,7 +252,9 @@ def main() -> None:
     app.setApplicationDisplayName(APP_NAME)
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(STYLESHEET)
-    window = MainWindow()
+    commands = CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
+    simulation = MujocoSimulation(commands.grid)  # one shared simulation
+    window = MainWindow(commands, simulation)
     window.showMaximized()
     sys.exit(app.exec())
 

@@ -1,13 +1,13 @@
 <!--
   Toy robot table scene (MJCF template).
-  $$name placeholders are filled in by simulator_view.build_table_xml()
+  $$name placeholders are filled in by simulation/mujoco_simulation.py build_xml()
   so the board matches the robot's GridMap.
   Cell (0, 0) is the south-west corner; +x is EAST, +y is NORTH.
 -->
 <mujoco model="toy_robot_table">
   <visual>
     <global offwidth="${max_render_px}" offheight="${max_render_px}"/>
-    <headlight ambient="0.5 0.5 0.5" diffuse="0.5 0.5 0.5" specular="0 0 0"/>
+    <headlight ambient="0.5 0.5 0.5" diffuse="0.7 0.7 0.7" specular="0 0 0"/>
   </visual>
 
   <asset>
@@ -23,7 +23,6 @@
   </asset>
 
   <worldbody>
-    <light pos="0 0 ${light_z}" dir="0 0 -1" diffuse="0.6 0.6 0.6"/>
     <geom type="plane" size="5 5 0.1" material="floor"/>
 
     <body name="table">

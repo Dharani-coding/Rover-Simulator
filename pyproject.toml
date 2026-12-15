@@ -21,12 +21,12 @@ build-backend = "hatchling.build"
 sources = ["src"]
 only-include = [
     "src/robotics",
+    "src/simulation",
     "src/assets",
     "src/cli.py",
     "src/command_interface.py",
     "src/command_parser.py",
     "src/main.py",
-    "src/simulator_view.py",
 ]
 
 [dependency-groups]
