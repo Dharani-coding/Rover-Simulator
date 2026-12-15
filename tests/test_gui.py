@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from main import MainWindow  # noqa: E402
 from command_interface import CommandInterface  # noqa: E402
+from command_logger import CommandLogger  # noqa: E402
 from robotics import Direction, GridMap, RobotPose, RoverRobot  # noqa: E402
 from simulation import cell_center  # noqa: E402
 
@@ -23,8 +24,9 @@ def app():
 
 
 @pytest.fixture
-def window(app):
-    win = MainWindow()
+def window(app, tmp_path):
+    # Log into a temporary folder so tests never write to the real ./log.
+    win = MainWindow(CommandInterface(RoverRobot(), GridMap(), CommandLogger(tmp_path / "log")))
     yield win
     win.close()
     win.deleteLater()
@@ -224,6 +226,35 @@ class TestSharedSimulation:
             x, y, yaw = win.drive.get_world_pose()
             assert (x, y) == pytest.approx(cell_center(2, 3, commands.grid))
             assert yaw == pytest.approx(180)
+        finally:
+            win.close()
+            win.deleteLater()
+
+
+class TestCommandLog:
+    def test_buttons_are_logged_like_the_brief(self, window):
+        place(window, 1, 2, Direction.EAST)
+        window.move_button.click()
+        window.move_button.click()
+        window.left_button.click()
+        window.move_button.click()
+        window.report_button.click()
+        assert window.commands.logger.command_history == [
+            "PLACE 1,2,EAST", "MOVE", "MOVE", "LEFT", "MOVE", "REPORT", "Output: 3,3,NORTH",
+        ]
+
+    def test_save_log_writes_file_and_shows_path(self, window):
+        place(window, 1, 1, Direction.SOUTH)
+        window.save_log_button.click()
+        saved = list(window.commands.logger.log_dir.glob("RoverSim_log_*.txt"))
+        assert len(saved) == 1
+        assert saved[0].read_text(encoding="utf-8") == "PLACE 1,1,SOUTH\n"
+        assert window.log_status.text() == f"Log saved at {saved[0].resolve()}"
+
+    def test_save_log_disabled_without_a_logger(self, app):
+        win = MainWindow(CommandInterface(RoverRobot(), GridMap()))
+        try:
+            assert not win.save_log_button.isEnabled()
         finally:
             win.close()
             win.deleteLater()

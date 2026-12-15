@@ -1,6 +1,7 @@
 import pytest
 
 from command_interface import CommandInterface
+from command_logger import CommandLogger
 from command_parser import CommandParseError, MoveCommand, PlaceCommand, ReportCommand
 from robotics import Direction, GridMap, RobotPose, RobotStatus, RoverRobot
 
@@ -159,3 +160,36 @@ class TestRobotAndGrid:
         ci.robot.set_status(RobotStatus.MOVING)
         assert ci.move()
         assert ci.report() == "0,1,NORTH"
+
+
+class TestLogging:
+    @pytest.mark.parametrize(
+        "lines, expected",
+        [
+            (["PLACE 0,0,NORTH", "MOVE", "REPORT"], ["PLACE 0,0,NORTH", "MOVE", "REPORT", "Output: 0,1,NORTH"]),
+            (["PLACE 0,0,NORTH", "LEFT", "REPORT"], ["PLACE 0,0,NORTH", "LEFT", "REPORT", "Output: 0,0,WEST"]),
+            (
+                ["PLACE 1,2,EAST", "MOVE", "MOVE", "LEFT", "MOVE", "REPORT"],
+                ["PLACE 1,2,EAST", "MOVE", "MOVE", "LEFT", "MOVE", "REPORT", "Output: 3,3,NORTH"],
+            ),
+        ],
+        ids=["example_a", "example_b", "example_c"],
+    )
+    def test_brief_examples_are_logged(self, tmp_path, lines, expected):
+        ci = CommandInterface(logger=CommandLogger(tmp_path))
+        for line in lines:
+            ci.execute_line(line)
+        assert ci.logger.command_history == expected
+
+    def test_logged_in_standard_form(self, tmp_path):
+        ci = CommandInterface(logger=CommandLogger(tmp_path))
+        ci.execute_line("  place 1, 2 ,east ")
+        assert ci.logger.command_history == ["PLACE 1,2,EAST"]
+
+    def test_report_before_place_has_no_output_line(self, tmp_path):
+        ci = CommandInterface(logger=CommandLogger(tmp_path))
+        ci.execute_line("REPORT")
+        assert ci.logger.command_history == ["REPORT"]
+
+    def test_no_logger_by_default(self):
+        assert CommandInterface().logger is None

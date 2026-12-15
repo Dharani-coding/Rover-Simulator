@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from command_interface import CommandInterface
+from command_logger import CommandLogger
 from robotics import Direction, GridMap, RobotStatus, RoverRobot
 from simulation import MotionController, MujocoSimulation, RoverDrive
 from simulation.simulation_view import SimulationView
@@ -38,6 +39,7 @@ QLabel#badge {
 QLabel#badge[placed="false"] { background: #ececec; color: #666; }
 QLabel#feedback { color: #555; }
 QLabel#feedback[warning="true"] { color: #b45309; }
+QLabel#logStatus { color: #1a7f3c; }
 QFrame#simulatorView {
     background: #ffffff; border: 1px solid #e2e2e2; border-radius: 12px;
 }
@@ -83,7 +85,9 @@ class MainWindow(QMainWindow):
         simulation: MujocoSimulation | None = None,
     ) -> None:
         super().__init__()
-        self.commands = command_interface or CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
+        self.commands = command_interface or CommandInterface(
+            RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE), CommandLogger()
+        )
         grid = self.commands.grid  # single source of truth for the table size
         self.simulation = simulation or MujocoSimulation(grid)
         self.drive = RoverDrive(self.simulation)  # the simulated robot's wheels and sensors
@@ -182,6 +186,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.feedback)
         layout.addStretch()  # keep controls pinned to the top
 
+        # --- Command log (bottom of the column) ---
+        self.save_log_button = QPushButton("SAVE LOG")
+        self.save_log_button.setEnabled(self.commands.logger is not None)
+        layout.addWidget(self.save_log_button)
+        self.log_status = QLabel()
+        self.log_status.setObjectName("logStatus")
+        self.log_status.setWordWrap(True)
+        layout.addWidget(self.log_status)
+
         self.setCentralWidget(root)
 
         self.place_button.clicked.connect(self.on_place)
@@ -189,6 +202,7 @@ class MainWindow(QMainWindow):
         self.left_button.clicked.connect(self.on_left)
         self.right_button.clicked.connect(self.on_right)
         self.report_button.clicked.connect(self.on_report)
+        self.save_log_button.clicked.connect(self.on_save_log)
 
         self._show_feedback("Choose a position and facing, then press PLACE ROBOT.")
         self._refresh()
@@ -228,6 +242,10 @@ class MainWindow(QMainWindow):
     def on_report(self) -> None:
         report = self.commands.report()
         self.status_text.setText(f"Output: {report}" if report else "Output: robot not placed")
+
+    def on_save_log(self) -> None:
+        path = self.commands.logger.save_log()
+        self.log_status.setText(f"Log saved at {path.resolve()}")
 
     # --- view updates -----------------------------------------------------------
     def _refresh(self) -> None:
@@ -282,7 +300,7 @@ def main() -> None:
     app.setApplicationDisplayName(APP_NAME)
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(STYLESHEET)
-    commands = CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
+    commands = CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE), CommandLogger())
     simulation = MujocoSimulation(commands.grid)  # one shared simulation
     window = MainWindow(commands, simulation)
     window.showMaximized()
