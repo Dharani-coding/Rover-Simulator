@@ -38,3 +38,9 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: one class or module on its own",
+    "integration: several modules together (real MuJoCo physics, real Qt widgets)",
+    "system: the whole program end to end (command files, a real process)",
+]

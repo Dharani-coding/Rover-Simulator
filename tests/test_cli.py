@@ -15,6 +15,7 @@ def test_data_files_found():
     assert len(CASES) >= 3, f"no test data in {DATA_DIR}"
 
 
+@pytest.mark.system
 @pytest.mark.parametrize("commands_file", CASES, ids=[p.stem for p in CASES])
 def test_data_file(commands_file, capsys):
     """Each tests/data/NAME.txt must print exactly tests/data/NAME.expected."""
@@ -67,6 +68,7 @@ class TestMain:
         assert capsys.readouterr().out == "3,3,SOUTH\n"
 
 
+@pytest.mark.system
 def test_runs_as_a_program_with_piped_input():
     """End to end: a real process reading commands from a pipe."""
     result = subprocess.run(

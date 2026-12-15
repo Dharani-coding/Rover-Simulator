@@ -68,7 +68,12 @@ line 2: Unknown command: 'JUMP' (ignored)
 ```bash
 uv run pytest           # all tests
 uv run pytest -v        # one line per test
+uv run pytest -m unit          # one class at a time
+uv run pytest -m integration   # modules together: real MuJoCo physics, real Qt widgets
+uv run pytest -m system        # the whole program: command files, a real process
 ```
+
+Each test file's level is listed in [`tests/conftest.py`](tests/conftest.py).
 
 Example command files live in [`tests/data/`](tests/data/). Each `NAME.txt`
 is run through `roversim` and its output must match `NAME.expected` exactly.
