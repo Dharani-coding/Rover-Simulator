@@ -66,7 +66,7 @@ class TestPlace:
 
         assert window.commands.robot.get_position() == RobotPose(1, 2, Direction.EAST)
         assert window.mujoco_view.robot_visible
-        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, window.commands.robot.grid))
+        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, window.commands.grid))
         assert window.status_badge.text() == "Placed"
         assert window.move_button.isEnabled()
         assert "Placed at 1,2 facing EAST" in window.feedback.text()
@@ -75,7 +75,7 @@ class TestPlace:
         place(window, 0, 0, Direction.NORTH)
         place(window, 4, 4, Direction.SOUTH)
         assert window.commands.robot.get_position() == RobotPose(4, 4, Direction.SOUTH)
-        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, window.commands.robot.grid))
+        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, window.commands.grid))
 
 
 class TestCommands:
@@ -88,7 +88,7 @@ class TestCommands:
         window.report_button.click()
 
         assert window.status_text.text() == "Output: 3,3,NORTH"
-        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, window.commands.robot.grid))
+        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, window.commands.grid))
 
     def test_right_turn(self, window):
         place(window, 2, 2, Direction.NORTH)
@@ -127,7 +127,7 @@ class TestGridSize:
 
     @pytest.fixture
     def wide_window(self, app):
-        win = MainWindow(CommandInterface(RoverRobot(GridMap(width=7, height=3))))
+        win = MainWindow(CommandInterface(RoverRobot(), GridMap(width=7, height=3)))
         yield win
         win.close()
         win.deleteLater()
@@ -145,11 +145,11 @@ class TestGridSize:
 
     def test_robot_drawn_in_far_corner(self, wide_window):
         place(wide_window, 6, 2, Direction.NORTH)
-        assert view_robot_xy(wide_window) == pytest.approx(cell_center(6, 2, wide_window.commands.robot.grid))
+        assert view_robot_xy(wide_window) == pytest.approx(cell_center(6, 2, wide_window.commands.grid))
 
     def test_far_corner_cell_is_inside_board(self, wide_window):
         from simulator_view import CELL_SIZE
 
-        x, y = cell_center(6, 2, wide_window.commands.robot.grid)
+        x, y = cell_center(6, 2, wide_window.commands.grid)
         assert x == pytest.approx(7 * CELL_SIZE / 2 - CELL_SIZE / 2)
         assert y == pytest.approx(3 * CELL_SIZE / 2 - CELL_SIZE / 2)

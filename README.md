@@ -81,11 +81,21 @@ drop a new `.txt` / `.expected` pair in that folder.
 
 ### Layers
 1. Application layer: PyQt GUI (buttons, dropdowns, status) and the command interface that receives user commands.
-2. Robotics layer: Robot logic (pose, status, toy robot rules), table/grid bounds and motion control.
+2. Robotics layer: the robot (`RoverRobot`), the environment (`GridMap`) and motion control.
 3. Simulation layer: MuJoCo simulation and 3D visualisation.
 
 The robot logic in the robotics layer is pure Python with no dependency on
 MuJoCo or Qt, so the toy robot rules can be unit-tested on their own.
+
+The robot and its environment are kept separate, as in most robotics software:
+- `RoverRobot`: the robot itself: its pose, orientation, status and behaviour
+  (where a move would take it, moving and turning). It knows nothing about the table.
+- `GridMap`: the environment: tabletop dimensions, valid cells and boundaries.
+
+`CommandInterface` brings them together: it asks the robot where a command would
+take it, checks that position against the map, and only then moves the robot.
+This keeps the "never fall off the table" rule in one place, and lets the map
+change (a different size, or obstacles later) without touching the robot.
 
 ### Robot states
 - UNPLACED: Robot is not on the table yet; every command except PLACE is ignored.
@@ -99,10 +109,11 @@ read from a file are never dropped.
 
 ### Architectural pattern
 The application follows the Model-View-Controller (MVC) pattern:
-- Model: `RoverRobot` (all robot rules), `GridMap` (table bounds), and the plain data types `RobotPose`, `Direction` and `RobotStatus`.
+- Model: `RoverRobot` (the robot), `GridMap` (the table), and the plain data types `RobotPose`, `Direction` and `RobotStatus`.
 - View: `MainWindow` (PyQt GUI) and `SimulationView` (MuJoCo 3D view).
-- Controller: `CommandInterface`, which passes each command to the model, then
-  asks `MotionController` to animate the change.
+- Controller: `CommandInterface`, which checks each command against the
+  `GridMap`, applies it to the `RoverRobot`, then asks `MotionController` to
+  animate the change.
 
 The logical `RobotPose` is the source of truth (used by REPORT). The simulated
 pose from MuJoCo only animates towards it and is snapped to the target cell
@@ -123,6 +134,7 @@ classDiagram
 
     class CommandInterface {
         -RoverRobot robot
+        -GridMap grid
         -MotionController motion
         +place(x, y, direction)
         +move()
@@ -135,8 +147,8 @@ classDiagram
     class RoverRobot {
         -RobotPose pose
         -RobotStatus status
-        -GridMap grid
-        +set_position(x, y, facing) bool
+        +set_position(x, y, facing)
+        +next_position() RobotPose
         +move_forward() bool
         +rotate_left() bool
         +rotate_right() bool
@@ -200,11 +212,11 @@ classDiagram
     MainWindow --> CommandInterface
     MainWindow --> SimulationView
     CommandInterface --> RoverRobot
+    CommandInterface --> GridMap
     CommandInterface --> MotionController
     RoverRobot *-- RobotPose
     RobotPose --> Direction
     RoverRobot --> RobotStatus
-    RoverRobot --> GridMap
     MotionController --> MujocoSimulation
     MujocoSimulation *-- RobotModel
     SimulationView --> MujocoSimulation
@@ -220,20 +232,23 @@ sequenceDiagram
     participant GUI as MainWindow
     participant CI as CommandInterface
     participant R as RoverRobot
+    participant G as GridMap
     participant MC as MotionController
     participant MJ as MujocoSimulation
 
     User->>GUI: Click MOVE
     GUI->>CI: move()
 
-    CI->>R: move_forward()
+    CI->>R: next_position()
+    R-->>CI: target pose (None if unplaced)
+    CI->>G: is_valid_cell(target.x, target.y)
 
-    alt Unplaced, or next cell is off the table
-        R-->>CI: False (pose unchanged)
+    alt Unplaced, or target is off the table
+        G-->>CI: False
         CI-->>GUI: command_finished(rejected)
-    else Next cell is on the table
-        R->>R: pose = next cell
-        R-->>CI: True
+    else Target is on the table
+        G-->>CI: True
+        CI->>R: move_forward()
         CI->>R: set_status(MOVING)
         CI->>MC: move_to(new pose)
         MC-->>CI: Return immediately

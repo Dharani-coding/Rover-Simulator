@@ -124,13 +124,33 @@ class TestExecute:
         assert ci.report() == "1,1,NORTH"
 
 
-class TestRobotWiring:
-    def test_uses_given_robot(self):
-        robot = RoverRobot(GridMap(10, 10))
-        ci = CommandInterface(robot)
+class TestRobotAndGrid:
+    def test_uses_given_robot_and_grid(self):
+        robot, grid = RoverRobot(), GridMap(10, 10)
+        ci = CommandInterface(robot, grid)
         assert ci.robot is robot
+        assert ci.grid is grid
         assert ci.place(9, 9, Direction.NORTH)
         assert robot.get_position() == RobotPose(9, 9, Direction.NORTH)
+
+    def test_default_grid_is_5x5(self):
+        grid = CommandInterface().grid
+        assert (grid.width, grid.height) == (5, 5)
+
+    def test_non_square_grid_bounds(self):
+        ci = CommandInterface(grid=GridMap(width=7, height=3))
+        assert ci.place(6, 2, Direction.NORTH)
+        assert not ci.move()  # north edge at y=2
+        ci.right()
+        assert not ci.move()  # east edge at x=6
+        assert not ci.place(2, 3, Direction.NORTH)  # y=3 is off a 3-row table
+        assert ci.report() == "6,2,EAST"
+
+    def test_blocked_move_leaves_robot_unchanged(self):
+        ci = CommandInterface()
+        ci.place(4, 4, Direction.EAST)
+        assert not ci.move()
+        assert ci.robot.get_position() == RobotPose(4, 4, Direction.EAST)
 
     def test_commands_are_not_blocked_while_animating(self):
         # MOVING/ROTATING describe the animation only; commands still apply immediately.

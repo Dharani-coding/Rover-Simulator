@@ -77,8 +77,8 @@ class MainWindow(QMainWindow):
 
     def __init__(self, command_interface: CommandInterface | None = None) -> None:
         super().__init__()
-        self.commands = command_interface or CommandInterface(RoverRobot(GridMap(GRID_SIZE, GRID_SIZE)))
-        grid = self.commands.robot.grid  # single source of truth for the table size
+        self.commands = command_interface or CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
+        grid = self.commands.grid  # single source of truth for the table size
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 

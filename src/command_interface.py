@@ -1,8 +1,13 @@
-"""Applies toy robot commands to a RoverRobot.
+"""Applies toy robot commands to a RoverRobot on a GridMap.
 
 This is the single entry point for commands, whether they come from a file,
 standard input or the GUI buttons. Every command takes effect immediately on
 the logical robot; animating the change in the 3D view is a separate concern.
+
+The robot and the table are separate: RoverRobot only knows its own pose and
+how it moves, GridMap only knows which cells are on the table. This class is
+where the two meet: it checks each target position against the map before
+telling the robot to go there, so the robot can never fall off.
 """
 
 from command_parser import (
@@ -14,7 +19,7 @@ from command_parser import (
     RightCommand,
     parse_command,
 )
-from robotics import Direction, RoverRobot
+from robotics import Direction, GridMap, RoverRobot
 
 
 class CommandInterface:
@@ -31,17 +36,28 @@ class CommandInterface:
     False if it was ignored, so callers can give the user feedback.
     """
 
-    def __init__(self, robot: RoverRobot | None = None) -> None:
+    def __init__(self, robot: RoverRobot | None = None, grid: GridMap | None = None) -> None:
         self._robot = robot if robot is not None else RoverRobot()
+        self._grid = grid if grid is not None else GridMap()
 
     @property
     def robot(self) -> RoverRobot:
         return self._robot
 
+    @property
+    def grid(self) -> GridMap:
+        return self._grid
+
     def place(self, x: int, y: int, facing: Direction) -> bool:
-        return self._robot.set_position(x, y, facing)
+        if not self._grid.is_valid_cell(x, y):
+            return False
+        self._robot.set_position(x, y, facing)
+        return True
 
     def move(self) -> bool:
+        target = self._robot.next_position()
+        if target is None or not self._grid.is_valid_cell(target.x, target.y):
+            return False
         return self._robot.move_forward()
 
     def left(self) -> bool:
