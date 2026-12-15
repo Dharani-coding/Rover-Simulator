@@ -49,7 +49,7 @@ QComboBox {
 }
 QPushButton {
     background: #2563eb; color: #fff; border: 1px solid #2563eb; border-radius: 20px;
-    padding: 8px; min-height: 22px; font-weight: 600; max-width: 120px; 
+    padding: 8px; min-height: 22px; font-weight: 600; max-width: 120px;
 }
 QPushButton:hover { border-color: #60a5fa; }
 QPushButton:pressed { background: #60a5fa; border-color: #60a5fa; }

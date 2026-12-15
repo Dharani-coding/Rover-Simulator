@@ -140,9 +140,7 @@ def _hint_icon() -> QImage:
     icon = QImage(str(HINT_ICON_PATH))
     if icon.isNull():
         return icon
-    return icon.scaled(
-        size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-    )
+    return icon.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
 
 def _paint_hint(painter: QPainter, height: int) -> None:

@@ -39,7 +39,6 @@ FACING_YAW = {Direction.EAST: 0, Direction.NORTH: 90, Direction.WEST: 180, Direc
 SCENE_XML_PATH = Path(__file__).parent.parent / "assets" / "Robot_setup.xml"
 
 
-
 def cell_center(x: int, y: int, grid: GridMap) -> tuple[float, float]:
     """World (x, y) in metres of the centre of grid cell (x, y).
 

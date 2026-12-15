@@ -11,9 +11,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from main import MainWindow  # noqa: E402
 from command_interface import CommandInterface  # noqa: E402
 from command_logger import CommandLogger  # noqa: E402
+from main import MainWindow  # noqa: E402
 from robotics import Direction, GridMap, RobotPose, RoverRobot  # noqa: E402
 from simulation import cell_center  # noqa: E402
 
@@ -240,7 +240,13 @@ class TestCommandLog:
         window.move_button.click()
         window.report_button.click()
         assert window.commands.logger.command_history == [
-            "PLACE 1,2,EAST", "MOVE", "MOVE", "LEFT", "MOVE", "REPORT", "Output: 3,3,NORTH",
+            "PLACE 1,2,EAST",
+            "MOVE",
+            "MOVE",
+            "LEFT",
+            "MOVE",
+            "REPORT",
+            "Output: 3,3,NORTH",
         ]
 
     def test_save_log_writes_file_and_shows_path(self, window):

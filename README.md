@@ -71,6 +71,8 @@ uv run pytest -v        # one line per test
 uv run pytest -m unit          # one class at a time
 uv run pytest -m integration   # modules together: real MuJoCo physics, real Qt widgets
 uv run pytest -m system        # the whole program: command files, a real process
+uv run ruff check src tests          # lint (flake8 rules + import order)
+uv run ruff format src tests         # auto-format (CI runs it with --check)
 ```
 
 Each test file's level is listed in [`tests/conftest.py`](tests/conftest.py).

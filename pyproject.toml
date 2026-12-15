@@ -33,6 +33,7 @@ only-include = [
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
@@ -44,3 +45,11 @@ markers = [
     "integration: several modules together (real MuJoCo physics, real Qt widgets)",
     "system: the whole program end to end (command files, a real process)",
 ]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle (flake8's style checks), F: pyflakes (unused imports, undefined names), I: import order.
+select = ["E", "F", "W", "I"]
