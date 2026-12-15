@@ -16,12 +16,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from command_interface import CommandInterface
+from robotics import Direction, GridMap, RoverRobot
 from simulator_view import MujocoSimulatorView
 
 APP_NAME = "RoverSim"
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "images" / "RoverSim_icon.jpeg"
 GRID_SIZE = 5
-DIRECTIONS = ["NORTH", "EAST", "SOUTH", "WEST"]
 
 STYLESHEET = """
 QWidget { background: #fafafa; color: #111; font-size: 14px; }
@@ -32,6 +33,9 @@ QLabel#badge {
     background: #dcf5e3; color: #1a7f3c; font-weight: 600;
     border-radius: 9px; padding: 2px 10px; min-height: 16px;
 }
+QLabel#badge[placed="false"] { background: #ececec; color: #666; }
+QLabel#feedback { color: #555; }
+QLabel#feedback[warning="true"] { color: #b45309; }
 QFrame#simulatorView {
     background: #ffffff; border: 1px solid #e2e2e2; border-radius: 12px;
 }
@@ -45,6 +49,7 @@ QPushButton {
 }
 QPushButton:hover { border-color: #60a5fa; }
 QPushButton:pressed { background: #60a5fa; border-color: #60a5fa; }
+QPushButton:disabled { background: #cbd5e1; border-color: #cbd5e1; color: #f8fafc; }
 """
 
 
@@ -60,9 +65,19 @@ def separator() -> QFrame:
     return line
 
 
+def set_style_property(widget: QWidget, name: str, value: str) -> None:
+    """Set a property used by the stylesheet and re-apply the style."""
+    widget.setProperty(name, value)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    """Control panel and 3D view. All commands go through CommandInterface."""
+
+    def __init__(self, command_interface: CommandInterface | None = None) -> None:
         super().__init__()
+        self.commands = command_interface or CommandInterface(RoverRobot(GridMap(GRID_SIZE, GRID_SIZE)))
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 
@@ -115,7 +130,8 @@ class MainWindow(QMainWindow):
         self.y_combo = QComboBox()
         self.y_combo.addItems([str(i) for i in range(GRID_SIZE)])
         self.facing_combo = QComboBox()
-        self.facing_combo.addItems(DIRECTIONS)
+        for direction in Direction:
+            self.facing_combo.addItem(direction.name, direction)
         for col, (text, combo) in enumerate(
             [("X coordinate", self.x_combo), ("Y coordinate", self.y_combo), ("Facing", self.facing_combo)]
         ):
@@ -134,16 +150,86 @@ class MainWindow(QMainWindow):
         status_header = QHBoxLayout()
         status_header.addWidget(section_title("Robot Status Report"))
         status_header.addStretch()
+        self.status_badge = QLabel()
+        self.status_badge.setObjectName("badge")
+        status_header.addWidget(self.status_badge, alignment=Qt.AlignmentFlag.AlignVCenter)
         self.report_button = QPushButton("REPORT")
         layout.addLayout(status_header)
         layout.addWidget(self.report_button)
 
-        self.status_text = QLabel("Output: 3,3,NORTH")
+        self.status_text = QLabel("Output: -")
         self.status_text.setObjectName("statusText")
         layout.addWidget(self.status_text)
+
+        self.feedback = QLabel()
+        self.feedback.setObjectName("feedback")
+        self.feedback.setWordWrap(True)
+        layout.addWidget(self.feedback)
         layout.addStretch()  # keep controls pinned to the top
 
         self.setCentralWidget(root)
+
+        self.place_button.clicked.connect(self.on_place)
+        self.move_button.clicked.connect(self.on_move)
+        self.left_button.clicked.connect(self.on_left)
+        self.right_button.clicked.connect(self.on_right)
+        self.report_button.clicked.connect(self.on_report)
+
+        self._show_feedback("Choose a position and facing, then press PLACE ROBOT.")
+        self._refresh()
+
+    # --- command handlers -----------------------------------------------------
+    def on_place(self) -> None:
+        x = int(self.x_combo.currentText())
+        y = int(self.y_combo.currentText())
+        facing: Direction = self.facing_combo.currentData()
+        if self.commands.place(x, y, facing):
+            self._show_feedback(f"Placed at {x},{y} facing {facing.name}.")
+        else:
+            self._show_feedback(f"Cannot place at {x},{y}: off the table.", warning=True)
+        self._refresh()
+
+    def on_move(self) -> None:
+        if self.commands.move():
+            self._show_feedback("Moved one cell forward.")
+        else:
+            self._show_feedback("Move blocked: the robot would fall off the table.", warning=True)
+        self._refresh()
+
+    def on_left(self) -> None:
+        self.commands.left()
+        self._show_feedback("Turned left.")
+        self._refresh()
+
+    def on_right(self) -> None:
+        self.commands.right()
+        self._show_feedback("Turned right.")
+        self._refresh()
+
+    def on_report(self) -> None:
+        report = self.commands.report()
+        self.status_text.setText(f"Output: {report}" if report else "Output: robot not placed")
+
+    # --- view updates -----------------------------------------------------------
+    def _refresh(self) -> None:
+        """Sync the 3D view, badge and button states with the robot."""
+        pose = self.commands.robot.get_pose()
+        placed = pose is not None
+
+        if placed:
+            self.mujoco_view.set_robot_pose(pose.x, pose.y, pose.facing.name)
+        self.mujoco_view.set_robot_visible(placed)
+
+        self.status_badge.setText("Placed" if placed else "Not placed")
+        set_style_property(self.status_badge, "placed", "true" if placed else "false")
+
+        for button in (self.move_button, self.left_button, self.right_button, self.report_button):
+            button.setEnabled(placed)
+            button.setToolTip("" if placed else "Place the robot first")
+
+    def _show_feedback(self, message: str, warning: bool = False) -> None:
+        self.feedback.setText(message)
+        set_style_property(self.feedback, "warning", "true" if warning else "false")
 
 
 def main() -> None:

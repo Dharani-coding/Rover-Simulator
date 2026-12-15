@@ -40,14 +40,15 @@
       Robot: one box chassis + 4 wheels, footprint = half a grid cell.
       Local frame: +x is the robot's front, origin on the board surface.
       Mocap body so its pose can be set directly from Python.
+      Its geoms are in group 1 so the view can hide the robot until it is placed.
     -->
     <body name="robot" mocap="true" pos="${robot_x} ${robot_y} ${robot_z}" quat="${robot_quat}">
-      <geom name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}" material="robot_body"/>
-      <geom name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002" material="robot_front"/>
-      <geom name="wheel_fl" type="cylinder" pos="${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom name="wheel_fr" type="cylinder" pos="${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom name="wheel_rl" type="cylinder" pos="-${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom name="wheel_rr" type="cylinder" pos="-${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom group="1" name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}" material="robot_body"/>
+      <geom group="1" name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002" material="robot_front"/>
+      <geom group="1" name="wheel_fl" type="cylinder" pos="${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom group="1" name="wheel_fr" type="cylinder" pos="${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom group="1" name="wheel_rl" type="cylinder" pos="-${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+      <geom group="1" name="wheel_rr" type="cylinder" pos="-${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
     </body>
 
     <camera name="aerial" pos="0 0 ${camera_z}" fovy="${camera_fovy}"/>

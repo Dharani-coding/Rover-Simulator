@@ -1,0 +1,121 @@
+"""GUI wiring tests: buttons drive CommandInterface and the view follows the robot.
+
+The window is never shown, so the MuJoCo renderer (which needs OpenGL) is never
+created; Qt runs on the "offscreen" platform so no display is needed.
+"""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest  # noqa: E402
+from PyQt6.QtWidgets import QApplication  # noqa: E402
+
+from main import MainWindow  # noqa: E402
+from robotics import Direction, RobotPose  # noqa: E402
+from simulator_view import cell_center  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def window(app):
+    win = MainWindow()
+    yield win
+    win.close()
+    win.deleteLater()
+
+
+def place(window: MainWindow, x: int, y: int, facing: Direction) -> None:
+    window.x_combo.setCurrentText(str(x))
+    window.y_combo.setCurrentText(str(y))
+    window.facing_combo.setCurrentIndex(window.facing_combo.findData(facing))
+    window.place_button.click()
+
+
+def view_robot_xy(window: MainWindow) -> tuple[float, float]:
+    view = window.mujoco_view
+    mocap_id = view.model.body("robot").mocapid[0]
+    x, y, _ = view.data.mocap_pos[mocap_id]
+    return float(x), float(y)
+
+
+class TestBeforePlace:
+    def test_robot_hidden_and_not_placed(self, window):
+        assert not window.mujoco_view.robot_visible
+        assert window.status_badge.text() == "Not placed"
+        assert window.commands.robot.get_pose() is None
+
+    def test_command_buttons_disabled(self, window):
+        for button in (window.move_button, window.left_button, window.right_button, window.report_button):
+            assert not button.isEnabled()
+        assert window.place_button.isEnabled()
+
+    def test_facing_dropdown_lists_all_directions(self, window):
+        items = [window.facing_combo.itemData(i) for i in range(window.facing_combo.count())]
+        assert items == list(Direction)
+
+
+class TestPlace:
+    def test_place_updates_robot_view_and_controls(self, window):
+        place(window, 1, 2, Direction.EAST)
+
+        assert window.commands.robot.get_pose() == RobotPose(1, 2, Direction.EAST)
+        assert window.mujoco_view.robot_visible
+        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, 5))
+        assert window.status_badge.text() == "Placed"
+        assert window.move_button.isEnabled()
+        assert "Placed at 1,2 facing EAST" in window.feedback.text()
+
+    def test_place_again_moves_robot(self, window):
+        place(window, 0, 0, Direction.NORTH)
+        place(window, 4, 4, Direction.SOUTH)
+        assert window.commands.robot.get_pose() == RobotPose(4, 4, Direction.SOUTH)
+        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, 5))
+
+
+class TestCommands:
+    def test_brief_example_c_with_buttons(self, window):
+        place(window, 1, 2, Direction.EAST)
+        window.move_button.click()
+        window.move_button.click()
+        window.left_button.click()
+        window.move_button.click()
+        window.report_button.click()
+
+        assert window.status_text.text() == "Output: 3,3,NORTH"
+        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, 5))
+
+    def test_right_turn(self, window):
+        place(window, 2, 2, Direction.NORTH)
+        window.right_button.click()
+        window.report_button.click()
+        assert window.status_text.text() == "Output: 2,2,EAST"
+        assert "Turned right" in window.feedback.text()
+
+    def test_blocked_move_warns_and_keeps_pose(self, window):
+        place(window, 0, 4, Direction.NORTH)
+        window.move_button.click()
+
+        assert window.commands.robot.get_pose() == RobotPose(0, 4, Direction.NORTH)
+        assert "blocked" in window.feedback.text()
+        assert window.feedback.property("warning") == "true"
+
+    def test_successful_move_clears_warning(self, window):
+        place(window, 0, 4, Direction.NORTH)
+        window.move_button.click()  # blocked
+        window.right_button.click()
+        window.move_button.click()
+        assert window.feedback.property("warning") == "false"
+        assert window.commands.robot.get_pose() == RobotPose(1, 4, Direction.EAST)
+
+    def test_report_shows_current_pose_only_when_pressed(self, window):
+        place(window, 0, 0, Direction.NORTH)
+        window.report_button.click()
+        window.move_button.click()
+        assert window.status_text.text() == "Output: 0,0,NORTH"
+        window.report_button.click()
+        assert window.status_text.text() == "Output: 0,1,NORTH"

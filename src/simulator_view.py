@@ -19,6 +19,7 @@ ROBOT_SIZE = CELL_SIZE / 2  # robot footprint (length and width, wheels included
 WHEEL_RADIUS = ROBOT_SIZE * 0.18
 WHEEL_HALF_WIDTH = ROBOT_SIZE * 0.07
 # Yaw (degrees, about +z) for each facing; the robot's front is its local +x.
+ROBOT_GEOM_GROUP = 1  # MuJoCo geom group of the robot's parts in table.xml
 FACING_YAW = {"EAST": 0, "NORTH": 90, "WEST": 180, "SOUTH": 270}
 TABLE_XML_PATH = Path(__file__).parent / "assets" / "table.xml"
 
@@ -130,6 +131,10 @@ class MujocoSimulatorView(QLabel):
         self._render_timer = QTimer(self, singleShot=True, interval=16)
         self._render_timer.timeout.connect(self.render_scene)
 
+        # The robot's geoms are in group 1 (see table.xml); hidden until placed.
+        self._scene_option = mujoco.MjvOption()
+        self._scene_option.geomgroup[ROBOT_GEOM_GROUP] = 0
+
         self.camera = mujoco.MjvCamera()
         self.reset_camera()
 
@@ -141,6 +146,15 @@ class MujocoSimulatorView(QLabel):
         self.data.mocap_pos[mocap_id][:2] = (wx, wy)
         self.data.mocap_quat[mocap_id] = yaw_quat(FACING_YAW[facing])
         mujoco.mj_forward(self.model, self.data)
+        self.request_render()
+
+    @property
+    def robot_visible(self) -> bool:
+        return bool(self._scene_option.geomgroup[ROBOT_GEOM_GROUP])
+
+    def set_robot_visible(self, visible: bool) -> None:
+        """Show or hide the robot (hidden until it is first placed)."""
+        self._scene_option.geomgroup[ROBOT_GEOM_GROUP] = int(visible)
         self.request_render()
 
     # --- camera -----------------------------------------------------------
@@ -216,7 +230,7 @@ class MujocoSimulatorView(QLabel):
             self._renderer = mujoco.Renderer(self.model, height=height, width=width)
             self._renderer_shape = (width, height)
 
-        self._renderer.update_scene(self.data, camera=self.camera)
+        self._renderer.update_scene(self.data, camera=self.camera, scene_option=self._scene_option)
         pixels = self._renderer.render()  # (H, W, 3) uint8
         image = QImage(pixels.data, width, height, 3 * width, QImage.Format.Format_RGB888).copy()
         self.setPixmap(QPixmap.fromImage(image))
