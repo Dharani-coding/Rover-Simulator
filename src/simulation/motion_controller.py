@@ -7,8 +7,9 @@ reports, until the robot is on it. Nothing is teleported (only PLACE, through
 jump_to), so a few millimetres of error can remain at the end of each motion;
 the next motion steers to the next cell centre, so errors do not build up.
 
-No Qt: whoever owns the clock (MainWindow's QTimer, or a test) calls update(dt),
-which sets the wheels and then advances the physics by dt.
+No Qt and no physics clock: it only sees the robot through RoverDrive (wheel
+commands and pose readings). Whoever owns the clock (MainWindow's QTimer, or a
+test) calls update(dt) to set the wheels, then advances the simulation by dt.
 
 One motion is either a MOVE (drive one cell straight ahead) or a TURN (rotate on
 the spot by 90 degrees). While it runs the robot's status is MOVING or ROTATING,
@@ -20,16 +21,9 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 
-from robotics import RobotPose, RobotStatus, RoverRobot
-from simulation.mujoco_simulation import (
-    DRIVE_SPEED,
-    FACING_YAW,
-    HALF_TRACK,
-    TURN_WHEEL_SPEED,
-    WHEEL_RADIUS,
-    MujocoSimulation,
-    cell_center,
-)
+from robotics import GridMap, RobotPose, RobotStatus, RoverRobot
+from simulation.rover_drive import DRIVE_SPEED, TURN_WHEEL_SPEED, RoverDrive
+from simulation.scene_builder import FACING_YAW, HALF_TRACK, WHEEL_RADIUS, cell_center
 
 # Driving one cell
 MOVE_GAIN = 6.0  # m/s of speed per metre still to go (slows down near the cell)
@@ -79,11 +73,12 @@ class _Motion:
 
 
 class MotionController:
-    """Drives the robot in a MujocoSimulation through queued grid poses."""
+    """Drives the simulated robot through queued grid poses on `grid`."""
 
-    def __init__(self, simulation: MujocoSimulation, robot: RoverRobot) -> None:
-        self._simulation = simulation
+    def __init__(self, drive: RoverDrive, robot: RoverRobot, grid: GridMap) -> None:
+        self._drive = drive
         self._robot = robot
+        self._grid = grid
         self._queue: deque[_Motion] = deque()
         self._current: _Motion | None = None
         self._goal: RobotPose | None = None  # where the last queued motion ends
@@ -98,7 +93,8 @@ class MotionController:
         self._queue.clear()
         self._current = None
         self._goal = pose
-        self._simulation.set_robot_pose(pose.x, pose.y, pose.facing)
+        x, y = cell_center(pose.x, pose.y, self._grid)
+        self._drive.place(x, y, FACING_YAW[pose.facing])
         self._set_status(RobotStatus.IDLE)
 
     def go_to(self, pose: RobotPose) -> None:
@@ -112,14 +108,13 @@ class MotionController:
         self._goal = pose
 
     def update(self, dt: float) -> None:
-        """Set the wheels for the current motion, then run the physics for `dt` seconds."""
+        """Set the wheels for the current motion; `dt` is the time since the last update."""
         if self._current is None and self._queue:
             self._current = self._queue.popleft()
             self._set_status(RobotStatus.ROTATING if self._current.turning else RobotStatus.MOVING)
 
         if self._current is not None:
             self._control(self._current, dt)
-        self._simulation.advance(dt)
 
     # --- control ------------------------------------------------------------------
     def _control(self, motion: _Motion, dt: float) -> None:
@@ -129,23 +124,23 @@ class MotionController:
             return
 
         if not motion.arrived:
-            done = self._turn(motion.target) if motion.turning else self._drive(motion.target)
+            done = self._turn(motion.target) if motion.turning else self._move(motion.target)
             if not done:
                 return
             motion.arrived = True
-            self._simulation.stop()
+            self._drive.stop()
 
         # On target: wait for the robot to come to rest before the next motion.
         motion.settle_time += dt
-        speed, turn_rate = self._simulation.get_robot_velocity()
+        speed, turn_rate = self._drive.get_velocity()
         stopped = speed < STOPPED_SPEED and abs(turn_rate) < STOPPED_TURN_RATE
         if stopped or motion.settle_time > SETTLE_TIMEOUT:
             self._finish(MotionResult.REACHED)
 
-    def _drive(self, target: RobotPose) -> bool:
+    def _move(self, target: RobotPose) -> bool:
         """Drive towards the target cell. Returns True once there."""
-        x, y, yaw = self._simulation.get_robot_world_pose()
-        goal_x, goal_y = cell_center(target.x, target.y, self._simulation.grid)
+        x, y, yaw = self._drive.get_world_pose()
+        goal_x, goal_y = cell_center(target.x, target.y, self._grid)
         line = math.radians(FACING_YAW[target.facing])  # the direction of travel
         dx, dy = goal_x - x, goal_y - y
         ahead = dx * math.cos(line) + dy * math.sin(line)  # still to go along the line
@@ -157,7 +152,7 @@ class MotionController:
         heading_error = math.radians(_wrap_degrees(FACING_YAW[target.facing] - yaw))
         # Steer back onto the line; reverse the lateral term when backing up.
         steer = HEADING_GAIN * heading_error + LATERAL_GAIN * left * math.copysign(1, speed)
-        self._simulation.set_wheel_velocity(
+        self._drive.set_wheel_velocity(
             (speed - steer * HALF_TRACK) / WHEEL_RADIUS,
             (speed + steer * HALF_TRACK) / WHEEL_RADIUS,
         )
@@ -165,16 +160,16 @@ class MotionController:
 
     def _turn(self, target: RobotPose) -> bool:
         """Rotate on the spot towards the target facing. Returns True once there."""
-        _, _, yaw = self._simulation.get_robot_world_pose()
+        _, _, yaw = self._drive.get_world_pose()
         error = _wrap_degrees(FACING_YAW[target.facing] - yaw)  # positive: turn left
         if abs(error) < HEADING_TOLERANCE:
             return True
         wheel = _at_least(_clamp(TURN_GAIN * error, TURN_WHEEL_SPEED), MIN_TURN_WHEEL_SPEED)
-        self._simulation.set_wheel_velocity(-wheel, wheel)
+        self._drive.set_wheel_velocity(-wheel, wheel)
         return False
 
     def _finish(self, result: MotionResult) -> None:
-        self._simulation.stop()
+        self._drive.stop()
         self.last_result = result
         self._current = None
         if not self._queue:

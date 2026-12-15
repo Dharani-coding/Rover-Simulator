@@ -5,9 +5,9 @@ import math
 import pytest
 
 from robotics import Direction, GridMap, RobotPose, RobotStatus, RoverRobot
-from simulation import MotionController, MujocoSimulation, cell_center
+from simulation import MotionController, MujocoSimulation, RoverDrive, cell_center
 from simulation.motion_controller import MotionResult
-from simulation.mujoco_simulation import FACING_YAW, board_top_z
+from simulation.scene_builder import FACING_YAW, board_top_z
 
 TICK = 0.016  # the GUI's physics tick
 POSITION_TOLERANCE = 0.01  # m: the robot stops within a few mm of the cell centre
@@ -27,10 +27,22 @@ def robot():
 
 
 @pytest.fixture
-def motion(sim, robot):
-    controller = MotionController(sim, robot)
+def drive(sim):
+    return RoverDrive(sim)
+
+
+@pytest.fixture
+def motion(sim, drive, robot):
+    controller = MotionController(drive, robot, sim.grid)
+    controller.sim = sim  # the clock the tests advance (see tick)
     controller.jump_to(RobotPose(2, 2, Direction.NORTH))
     return controller
+
+
+def tick(motion, dt=TICK) -> None:
+    """One physics tick, as MainWindow does it: set the wheels, then run the physics."""
+    motion.update(dt)
+    motion.sim.advance(dt)
 
 
 def run_until_idle(motion, max_seconds=30.0) -> float:
@@ -38,13 +50,13 @@ def run_until_idle(motion, max_seconds=30.0) -> float:
     elapsed = 0.0
     while motion.is_busy():
         assert elapsed < max_seconds, "motion never finished"
-        motion.update(TICK)
+        tick(motion)
         elapsed += TICK
     return elapsed
 
 
 def assert_on(sim, pose: RobotPose) -> None:
-    x, y, yaw = sim.get_robot_world_pose()
+    x, y, yaw = RoverDrive(sim).get_world_pose()
     assert (x, y) == pytest.approx(cell_center(pose.x, pose.y, sim.grid), abs=POSITION_TOLERANCE)
     assert (yaw - FACING_YAW[pose.facing] + 180) % 360 - 180 == pytest.approx(0, abs=YAW_TOLERANCE)
 
@@ -58,16 +70,16 @@ class TestJump:
 
     def test_jump_drops_queued_motion(self, sim, motion, robot):
         motion.go_to(RobotPose(2, 3, Direction.NORTH))
-        motion.update(TICK)
+        tick(motion)
         motion.go_to(RobotPose(2, 4, Direction.NORTH))
         motion.jump_to(RobotPose(0, 0, Direction.EAST))
         assert not motion.is_busy()
         assert robot.status is RobotStatus.IDLE
-        motion.update(1.0)
+        tick(motion, 1.0)
         assert_on(sim, RobotPose(0, 0, Direction.EAST))
 
-    def test_go_to_before_any_pose_jumps(self, sim, robot):
-        controller = MotionController(sim, robot)
+    def test_go_to_before_any_pose_jumps(self, sim, drive, robot):
+        controller = MotionController(drive, robot, sim.grid)
         controller.go_to(RobotPose(1, 1, Direction.SOUTH))
         assert not controller.is_busy()
         assert_on(sim, RobotPose(1, 1, Direction.SOUTH))
@@ -89,31 +101,31 @@ class TestMove:
         assert motion.last_result is MotionResult.REACHED
         assert_on(sim, RobotPose(*target, facing))
 
-    def test_is_driven_by_the_wheels(self, sim, motion):
+    def test_is_driven_by_the_wheels(self, sim, drive, motion):
         motion.go_to(RobotPose(2, 3, Direction.NORTH))
-        start_y = sim.get_robot_world_pose()[1]
-        motion.update(TICK)
+        start_y = drive.get_world_pose()[1]
+        tick(motion)
         assert sim.data.ctrl == pytest.approx([sim.data.ctrl[0]] * 4)  # all wheels forward
         assert sim.data.ctrl[0] > 0
         for _ in range(10):
-            motion.update(TICK)
-        y = sim.get_robot_world_pose()[1]
+            tick(motion)
+        y = drive.get_world_pose()[1]
         assert start_y < y < cell_center(2, 3, sim.grid)[1]  # partway, not teleported
 
     def test_status_moving_then_idle(self, motion, robot):
         motion.go_to(RobotPose(2, 3, Direction.NORTH))
-        motion.update(TICK)
+        tick(motion)
         assert robot.status is RobotStatus.MOVING
         run_until_idle(motion)
         assert robot.status is RobotStatus.IDLE
 
-    def test_stops_and_rests_after_moving(self, sim, motion):
+    def test_stops_and_rests_after_moving(self, sim, drive, motion):
         motion.go_to(RobotPose(2, 3, Direction.NORTH))
         run_until_idle(motion)
         assert sim.data.ctrl == pytest.approx([0, 0, 0, 0])
-        before = sim.get_robot_world_pose()
+        before = drive.get_world_pose()
         sim.advance(1.0)
-        assert sim.get_robot_world_pose() == pytest.approx(before, abs=2e-3)
+        assert drive.get_world_pose() == pytest.approx(before, abs=2e-3)
 
     def test_takes_a_couple_of_seconds(self, motion):
         motion.go_to(RobotPose(2, 3, Direction.NORTH))
@@ -130,7 +142,7 @@ class TestTurn:
 
     def test_left_turn_spins_left_wheels_back(self, sim, motion):
         motion.go_to(RobotPose(2, 2, Direction.WEST))
-        motion.update(TICK)
+        tick(motion)
         left = sim.data.ctrl[sim.model.actuator("wheel_fl").id]
         right = sim.data.ctrl[sim.model.actuator("wheel_fr").id]
         assert left < 0 < right
@@ -143,7 +155,7 @@ class TestTurn:
 
     def test_status_rotating(self, motion, robot):
         motion.go_to(RobotPose(2, 2, Direction.EAST))
-        motion.update(TICK)
+        tick(motion)
         assert robot.status is RobotStatus.ROTATING
 
 
@@ -158,7 +170,7 @@ class TestSequence:
             motion.go_to(pose)
         statuses = []
         while motion.is_busy():
-            motion.update(TICK)
+            tick(motion)
             if not statuses or statuses[-1] is not robot.status:
                 statuses.append(robot.status)
         assert statuses == [RobotStatus.MOVING, RobotStatus.ROTATING, RobotStatus.MOVING, RobotStatus.IDLE]
@@ -181,19 +193,19 @@ class TestSequence:
                 motion.go_to(pose)
         run_until_idle(motion, max_seconds=60)
         assert_on(sim, RobotPose(1, 1, Direction.WEST))
-        assert sim.get_robot_height() == pytest.approx(board_top_z(), abs=1e-3)  # still on the table
+        assert RoverDrive(sim).get_height() == pytest.approx(board_top_z(), abs=1e-3)  # still on the table
 
     def test_robot_stays_level(self, sim, motion):
         for pose in [RobotPose(2, 3, Direction.NORTH), RobotPose(2, 4, Direction.NORTH)]:
             motion.go_to(pose)
         while motion.is_busy():
-            motion.update(TICK)
+            tick(motion)
             _, qx, qy, _ = sim.data.xquat[sim.model.body("robot").id]
             tilt = math.degrees(math.acos(1 - 2 * (qx * qx + qy * qy)))
             assert tilt < 2
 
 
-def test_unplaced_robot_status_untouched(sim):
+def test_unplaced_robot_status_untouched(sim, drive):
     robot = RoverRobot()
-    MotionController(sim, robot).jump_to(RobotPose(1, 1, Direction.NORTH))
+    MotionController(drive, robot, sim.grid).jump_to(RobotPose(1, 1, Direction.NORTH))
     assert robot.status is RobotStatus.UNPLACED

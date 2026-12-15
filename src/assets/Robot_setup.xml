@@ -1,6 +1,6 @@
 <!--
   Toy robot table scene (MJCF template).
-  $$name placeholders are filled in by simulation/mujoco_simulation.py build_xml()
+  $$name placeholders are filled in by simulation/scene_builder.py build_xml()
   so the board matches the robot's GridMap.
   Cell (0, 0) is the south-west corner; +x is EAST, +y is NORTH.
 -->

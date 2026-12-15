@@ -48,7 +48,7 @@ def finish_motion(window: MainWindow, max_seconds: float = 30.0) -> None:
 
 def view_robot_xy(window: MainWindow) -> tuple[float, float]:
     finish_motion(window)
-    x, y, _ = window.simulation.get_robot_world_pose()
+    x, y, _ = window.drive.get_world_pose()
     return x, y
 
 
@@ -118,12 +118,12 @@ class TestDriving:
 
         # The logical pose changes at once; the robot then drives there.
         assert window.commands.robot.get_position() == RobotPose(0, 1, Direction.NORTH)
-        start_y = window.simulation.get_robot_world_pose()[1]
+        start_y = window.drive.get_world_pose()[1]
         assert start_y == pytest.approx(cell_center(0, 0, window.commands.grid)[1])
         for _ in range(10):
             window._on_physics_tick()
         assert window.status_badge.text() == "Moving"
-        assert window.simulation.get_robot_world_pose()[1] > start_y
+        assert window.drive.get_world_pose()[1] > start_y
 
         finish_motion(window)
         assert window.status_badge.text() == "Placed"
@@ -135,7 +135,7 @@ class TestDriving:
         window._on_physics_tick()
         assert window.status_badge.text() == "Turning"
         finish_motion(window)
-        _, _, yaw = window.simulation.get_robot_world_pose()
+        _, _, yaw = window.drive.get_world_pose()
         assert yaw == pytest.approx(180, abs=2)  # WEST
 
     def test_place_while_driving_jumps(self, window):
@@ -191,7 +191,7 @@ class TestGridSize:
         assert wide_window.y_combo.count() == 3
 
     def test_board_size_matches_grid(self, wide_window):
-        from simulation.mujoco_simulation import CELL_SIZE
+        from simulation.scene_builder import CELL_SIZE
 
         board = wide_window.simulation.model.geom("board")
         assert board.size[0] == pytest.approx(7 * CELL_SIZE / 2)
@@ -202,7 +202,7 @@ class TestGridSize:
         assert view_robot_xy(wide_window) == approx_cell(6, 2, wide_window.commands.grid)
 
     def test_far_corner_cell_is_inside_board(self, wide_window):
-        from simulation.mujoco_simulation import CELL_SIZE
+        from simulation.scene_builder import CELL_SIZE
 
         x, y = cell_center(6, 2, wide_window.commands.grid)
         assert x == pytest.approx(7 * CELL_SIZE / 2 - CELL_SIZE / 2)
@@ -221,7 +221,7 @@ class TestSharedSimulation:
         win = MainWindow(commands, sim)
         try:
             place(win, 2, 3, Direction.WEST)
-            x, y, yaw = sim.get_robot_world_pose()
+            x, y, yaw = win.drive.get_world_pose()
             assert (x, y) == pytest.approx(cell_center(2, 3, commands.grid))
             assert yaw == pytest.approx(180)
         finally:

@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 
 from command_interface import CommandInterface
 from robotics import Direction, GridMap, RobotStatus, RoverRobot
-from simulation import MotionController, MujocoSimulation
+from simulation import MotionController, MujocoSimulation, RoverDrive
 from simulation.simulation_view import SimulationView
 
 APP_NAME = "RoverSim"
@@ -86,9 +86,10 @@ class MainWindow(QMainWindow):
         self.commands = command_interface or CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
         grid = self.commands.grid  # single source of truth for the table size
         self.simulation = simulation or MujocoSimulation(grid)
+        self.drive = RoverDrive(self.simulation)  # the simulated robot's wheels and sensors
         # Drives the simulated robot to each new logical pose with its wheels.
-        self.motion = MotionController(self.simulation, self.commands.robot)
-        # Simulation loop: each tick steers the wheels and runs the physics.
+        self.motion = MotionController(self.drive, self.commands.robot, grid)
+        # Simulation loop: each tick steers the wheels, then runs the physics.
         self._physics_timer = QTimer(self)
         self._physics_timer.setInterval(PHYSICS_FRAME_MS)
         self._physics_timer.timeout.connect(self._on_physics_tick)
@@ -246,7 +247,9 @@ class MainWindow(QMainWindow):
             button.setToolTip("" if placed else "Place the robot first")
 
     def _on_physics_tick(self) -> None:
-        self.motion.update(PHYSICS_FRAME_MS / 1000)
+        dt = PHYSICS_FRAME_MS / 1000
+        self.motion.update(dt)
+        self.simulation.advance(dt)
         self._update_badge()
 
     def _update_badge(self) -> None:

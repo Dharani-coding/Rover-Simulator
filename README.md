@@ -82,9 +82,12 @@ drop a new `.txt` / `.expected` pair in that folder.
 ### Layers
 1. Application layer: PyQt GUI (buttons, dropdowns, status) and the command interface that receives user commands.
 2. Robotics layer: the robot (`RoverRobot`) and the environment (`GridMap`).
-3. Simulation layer: the MuJoCo physics simulation (`MujocoSimulation`), the
-   wheel controller that drives the simulated robot (`MotionController`) and
-   the 3D view (`SimulationView`).
+3. Simulation layer, one job per module:
+   - `scene_builder`: builds the MuJoCo scene (table, grid, robot) from the `GridMap`.
+   - `MujocoSimulation`: the running world: model, state, physics clock and change notifications.
+   - `RoverDrive`: the robot's wheel commands and pose readings, like a hardware driver.
+   - `MotionController`: drives the robot cell to cell, using only `RoverDrive`.
+   - `SimulationView`: the Qt widget that renders the world.
 
 The robot logic in the robotics layer is pure Python with no dependency on
 MuJoCo or Qt, so the toy robot rules can be unit-tested on their own.
@@ -123,8 +126,9 @@ follows it with real physics, so it may stop a few millimetres off the cell
 centre; each motion aims at the true centre of the next cell, so these errors
 never build up.
 
-A single `MujocoSimulation` instance is created at start-up and shared by
-`MotionController` (drives it) and `SimulationView` (renders it).
+A single `MujocoSimulation` instance is created at start-up and shared:
+`RoverDrive` drives the robot in it, `MainWindow` runs its clock, and
+`SimulationView` renders it.
 
 ### Physics robot
 The robot is a four-wheel skid-steer robot simulated by MuJoCo
@@ -153,6 +157,7 @@ classDiagram
     class MainWindow {
         -CommandInterface commands
         -MujocoSimulation simulation
+        -RoverDrive drive
         -MotionController motion
         -SimulationView simulation_view
         -QTimer physics_timer
@@ -215,8 +220,9 @@ classDiagram
     }
 
     class MotionController {
-        -MujocoSimulation simulation
+        -RoverDrive drive
         -RoverRobot robot
+        -GridMap grid
         -queue motions
         +jump_to(pose)
         +go_to(pose)
@@ -224,22 +230,33 @@ classDiagram
         +is_busy() bool
     }
 
-    class MujocoSimulation {
-        -GridMap grid
-        -MjModel model
-        -MjData data
-        +set_robot_pose(x, y, facing)
-        +set_robot_visible(visible)
+    class RoverDrive {
+        -MujocoSimulation simulation
+        +place(x, y, yaw)
         +set_wheel_velocity(left, right)
         +drive_forward()
         +drive_backward()
         +rotate_left()
         +rotate_right()
         +stop()
+        +get_world_pose() tuple
+        +get_velocity() tuple
+    }
+
+    class MujocoSimulation {
+        -GridMap grid
+        -MjModel model
+        -MjData data
+        +set_robot_visible(visible)
         +advance(dt)
-        +get_robot_world_pose() tuple
-        +get_robot_velocity() tuple
+        +changed()
         +subscribe(listener)
+    }
+
+    class scene_builder {
+        <<module>>
+        +build_xml(grid) str
+        +cell_center(x, y, grid) tuple
     }
 
     class SimulationView {
@@ -256,9 +273,11 @@ classDiagram
     RoverRobot *-- RobotPose
     RobotPose --> Direction
     RoverRobot --> RobotStatus
-    MotionController --> MujocoSimulation
+    MainWindow --> MujocoSimulation : advance(dt)
+    MotionController --> RoverDrive
     MotionController --> RoverRobot : sets status
-    MujocoSimulation --> GridMap
+    RoverDrive --> MujocoSimulation
+    MujocoSimulation --> scene_builder : build_xml(grid)
     SimulationView --> MujocoSimulation : renders, subscribes
 ```
 
@@ -275,7 +294,7 @@ sequenceDiagram
     participant R as RoverRobot
     participant G as GridMap
     participant MC as MotionController
-    participant MJ as MujocoSimulation
+    participant D as RoverDrive
 
     User->>GUI: Click MOVE
     GUI->>CI: move()
@@ -295,11 +314,11 @@ sequenceDiagram
         MC->>R: set_status(MOVING)
 
         loop Until the robot is on the target cell
-            MC->>MJ: get_robot_world_pose()
-            MC->>MJ: set_wheel_velocity(left, right)
+            MC->>D: get_world_pose()
+            MC->>D: set_wheel_velocity(left, right)
         end
 
-        MC->>MJ: stop()
+        MC->>D: stop()
         MC->>R: set_status(IDLE)
     end
 ```

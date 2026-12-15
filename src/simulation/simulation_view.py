@@ -5,7 +5,8 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import QLabel, QSizePolicy
 
-from simulation.mujoco_simulation import MAX_RENDER_PX, ROBOT_GEOM_GROUP, MujocoSimulation
+from simulation.mujoco_simulation import MujocoSimulation
+from simulation.scene_builder import MAX_RENDER_PX, ROBOT_GEOM_GROUP
 
 
 class SimulationView(QLabel):
