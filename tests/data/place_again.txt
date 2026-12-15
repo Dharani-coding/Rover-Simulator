@@ -1,0 +1,6 @@
+# PLACE can be used again at any time
+PLACE 0,0,NORTH
+MOVE
+PLACE 4,4,WEST
+MOVE
+REPORT

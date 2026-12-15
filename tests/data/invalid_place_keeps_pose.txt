@@ -1,0 +1,4 @@
+# An off-table PLACE later on leaves the robot where it was
+PLACE 1,1,SOUTH
+PLACE 0,5,NORTH
+REPORT

@@ -1,0 +1,8 @@
+# Further valid moves are still allowed after a blocked one
+PLACE 0,4,NORTH
+MOVE
+MOVE
+RIGHT
+MOVE
+MOVE
+REPORT

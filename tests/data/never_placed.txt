@@ -1,0 +1,5 @@
+# No valid PLACE, so nothing is ever reported
+MOVE
+REPORT
+PLACE 5,5,NORTH
+REPORT

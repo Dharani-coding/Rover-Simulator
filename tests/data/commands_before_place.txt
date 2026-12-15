@@ -1,0 +1,7 @@
+# Everything before the first valid PLACE is discarded
+MOVE
+LEFT
+RIGHT
+REPORT
+PLACE 2,2,NORTH
+REPORT

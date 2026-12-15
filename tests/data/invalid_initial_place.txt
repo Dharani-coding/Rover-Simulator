@@ -1,0 +1,7 @@
+# An off-table PLACE does not count as the first PLACE
+PLACE 5,0,NORTH
+PLACE -1,2,EAST
+MOVE
+REPORT
+PLACE 0,0,EAST
+REPORT

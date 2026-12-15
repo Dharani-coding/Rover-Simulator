@@ -1,0 +1,4 @@
+place 1, 2, east
+  move  
+
+Report

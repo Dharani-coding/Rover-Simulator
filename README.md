@@ -7,7 +7,75 @@ A toy robot simulator with a 3D MuJoCo view and a PyQt6 control panel.
 
 [![Tests](https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml/badge.svg)](https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml)
 
+## Rules
 
+A toy robot moves on a 5 x 5 tabletop; (0,0) is the SOUTH WEST corner.
+
+| Command | Effect |
+|---|---|
+| `PLACE X,Y,F` | Put the robot at X,Y facing `NORTH`, `EAST`, `SOUTH` or `WEST` |
+| `MOVE` | Move one unit forward in the direction the robot faces |
+| `LEFT` / `RIGHT` | Turn 90 degrees without moving |
+| `REPORT` | Print the robot's position and facing as `X,Y,F` |
+
+- All commands are ignored until the first valid `PLACE`. `PLACE` can be used again at any time.
+- The robot never falls off the table: a `PLACE` or `MOVE` that would put it off the table is ignored, and later valid commands still work.
+
+## Getting started
+
+Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python version for you).
+
+```bash
+git clone https://github.com/Dharani-coding/Toy-Robot-Simulator.git
+cd Toy-Robot-Simulator
+uv sync
+```
+
+## Usage
+
+Commands are read one per line, from a file or from standard input. Each
+`REPORT` prints one line to standard output.
+
+```bash
+# From a file
+uv run roversim tests/data/example_c.txt
+# 3,3,NORTH
+
+# From standard input
+printf "PLACE 0,0,NORTH\nMOVE\nREPORT\n" | uv run roversim
+# 0,1,NORTH
+
+# Interactively: type commands, then Ctrl+D (Ctrl+Z then Enter on Windows) to finish
+uv run roversim
+
+# Open the 3D simulator window
+uv run roversim --gui
+```
+
+Input is forgiving about case and spacing (`place 1, 2, east` works). Blank
+lines and lines starting with `#` are skipped. A line that is not a valid
+command is reported on standard error with its line number and skipped; the
+remaining commands still run:
+
+```text
+$ printf "PLACE 1,1,NORTH\nJUMP\nMOVE\nREPORT\n" | uv run roversim
+line 2: Unknown command: 'JUMP' (ignored)
+1,2,NORTH
+```
+
+## Tests
+
+```bash
+uv run pytest           # all tests
+uv run pytest -v        # one line per test
+```
+
+Example command files live in [`tests/data/`](tests/data/). Each `NAME.txt`
+is run through `roversim` and its output must match `NAME.expected` exactly.
+They cover the three examples from the brief (`example_a`, `example_b`,
+`example_c`) plus edge cases: commands before `PLACE`, off-table `PLACE`,
+moves blocked at every edge, invalid lines, and case/spacing. To add a case,
+drop a new `.txt` / `.expected` pair in that folder.
 
 ## Architecture design
 

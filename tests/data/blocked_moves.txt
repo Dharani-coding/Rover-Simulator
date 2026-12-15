@@ -1,0 +1,13 @@
+# A move off any edge is ignored; the robot stays put
+PLACE 0,4,NORTH
+MOVE
+REPORT
+PLACE 4,4,EAST
+MOVE
+REPORT
+PLACE 4,0,SOUTH
+MOVE
+REPORT
+PLACE 0,0,WEST
+MOVE
+REPORT

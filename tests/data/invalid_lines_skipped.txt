@@ -1,0 +1,8 @@
+# Malformed lines are skipped; the rest still run
+PLACE 1,1,NORTH
+JUMP
+MOVE 2
+PLACE 1,2
+PLACE 1,1,UP
+MOVE
+REPORT
