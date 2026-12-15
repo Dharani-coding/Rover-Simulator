@@ -1,27 +1,141 @@
-"""Placeholder tests for the command interface.
+import pytest
 
-These only check that each command exists and can be called. Replace them
-with real behaviour tests once the robot logic is implemented.
-"""
-
-import command_interface as ci
+from command_interface import CommandInterface
+from command_parser import CommandParseError, MoveCommand, PlaceCommand, ReportCommand
+from robotics import Direction, GridMap, RobotPose, RobotStatus, RoverRobot
 
 
-def test_place():
-    assert ci.place(0, 0, "NORTH") is None
+def run(*lines: str) -> list[str]:
+    """Run lines through a fresh CommandInterface and collect REPORT output."""
+    ci = CommandInterface()
+    outputs = [ci.execute_line(line) for line in lines]
+    return [out for out in outputs if out is not None]
 
 
-def test_move():
-    assert ci.move() is None
+class TestBriefExamples:
+    def test_example_a(self):
+        assert run("PLACE 0,0,NORTH", "MOVE", "REPORT") == ["0,1,NORTH"]
+
+    def test_example_b(self):
+        assert run("PLACE 0,0,NORTH", "LEFT", "REPORT") == ["0,0,WEST"]
+
+    def test_example_c(self):
+        assert run("PLACE 1,2,EAST", "MOVE", "MOVE", "LEFT", "MOVE", "REPORT") == ["3,3,NORTH"]
 
 
-def test_left():
-    assert ci.left() is None
+class TestBeforePlace:
+    def test_commands_before_place_are_discarded(self):
+        assert run("MOVE", "LEFT", "RIGHT", "REPORT", "PLACE 1,1,NORTH", "REPORT") == ["1,1,NORTH"]
+
+    def test_report_before_place_gives_no_output(self):
+        assert run("REPORT") == []
+
+    def test_methods_return_false_before_place(self):
+        ci = CommandInterface()
+        assert not ci.move()
+        assert not ci.left()
+        assert not ci.right()
+        assert ci.report() is None
+
+    def test_invalid_place_does_not_count_as_first_place(self):
+        assert run("PLACE 5,5,NORTH", "MOVE", "REPORT") == []
+
+    def test_valid_place_after_invalid_one(self):
+        assert run("PLACE 9,9,NORTH", "PLACE 2,2,SOUTH", "MOVE", "REPORT") == ["2,1,SOUTH"]
 
 
-def test_right():
-    assert ci.right() is None
+class TestPlace:
+    def test_place_again_at_any_time(self):
+        assert run("PLACE 0,0,NORTH", "MOVE", "PLACE 4,4,WEST", "REPORT") == ["4,4,WEST"]
+
+    @pytest.mark.parametrize("line", ["PLACE 5,0,NORTH", "PLACE 0,5,NORTH", "PLACE -1,0,NORTH", "PLACE 0,-1,NORTH"])
+    def test_invalid_place_keeps_current_pose(self, line):
+        assert run("PLACE 2,2,EAST", line, "REPORT") == ["2,2,EAST"]
+
+    def test_place_return_value(self):
+        ci = CommandInterface()
+        assert ci.place(0, 0, Direction.NORTH)
+        assert not ci.place(5, 5, Direction.NORTH)
 
 
-def test_report():
-    assert ci.report() is None
+class TestMove:
+    @pytest.mark.parametrize(
+        ("place", "expected"),
+        [
+            ("PLACE 0,4,NORTH", "0,4,NORTH"),
+            ("PLACE 4,2,EAST", "4,2,EAST"),
+            ("PLACE 3,0,SOUTH", "3,0,SOUTH"),
+            ("PLACE 0,1,WEST", "0,1,WEST"),
+        ],
+    )
+    def test_move_off_each_edge_is_ignored(self, place, expected):
+        assert run(place, "MOVE", "REPORT") == [expected]
+
+    def test_valid_commands_still_work_after_blocked_move(self):
+        assert run("PLACE 0,4,NORTH", "MOVE", "RIGHT", "MOVE", "MOVE", "REPORT") == ["2,4,EAST"]
+
+    def test_move_return_value(self):
+        ci = CommandInterface()
+        ci.place(0, 4, Direction.NORTH)
+        assert not ci.move()
+        ci.right()
+        assert ci.move()
+
+    def test_full_lap_of_the_table(self):
+        lines = ["PLACE 0,0,NORTH"]
+        for _ in range(4):
+            lines += ["MOVE"] * 10 + ["RIGHT"]
+        lines.append("REPORT")
+        assert run(*lines) == ["0,0,NORTH"]
+
+
+class TestTurn:
+    def test_four_lefts_return_to_start(self):
+        assert run("PLACE 2,2,NORTH", "LEFT", "LEFT", "LEFT", "LEFT", "REPORT") == ["2,2,NORTH"]
+
+    def test_right_then_left(self):
+        assert run("PLACE 2,2,SOUTH", "RIGHT", "REPORT", "LEFT", "REPORT") == ["2,2,WEST", "2,2,SOUTH"]
+
+
+class TestReport:
+    def test_multiple_reports(self):
+        assert run("PLACE 0,0,EAST", "REPORT", "MOVE", "REPORT") == ["0,0,EAST", "1,0,EAST"]
+
+
+class TestExecute:
+    def test_execute_parsed_commands(self):
+        ci = CommandInterface()
+        assert ci.execute(PlaceCommand(1, 1, Direction.EAST)) is None
+        assert ci.execute(MoveCommand()) is None
+        assert ci.execute(ReportCommand()) == "2,1,EAST"
+
+    def test_execute_rejects_non_commands(self):
+        with pytest.raises(TypeError):
+            CommandInterface().execute("MOVE")
+
+    def test_blank_and_comment_lines_do_nothing(self):
+        assert run("", "# setup", "PLACE 1,1,NORTH", "   ", "REPORT") == ["1,1,NORTH"]
+
+    def test_invalid_line_raises_and_leaves_robot_unchanged(self):
+        ci = CommandInterface()
+        ci.execute_line("PLACE 1,1,NORTH")
+        with pytest.raises(CommandParseError):
+            ci.execute_line("JUMP")
+        assert ci.report() == "1,1,NORTH"
+
+
+class TestRobotWiring:
+    def test_uses_given_robot(self):
+        robot = RoverRobot(GridMap(10, 10))
+        ci = CommandInterface(robot)
+        assert ci.robot is robot
+        assert ci.place(9, 9, Direction.NORTH)
+        assert robot.get_pose() == RobotPose(9, 9, Direction.NORTH)
+
+    def test_commands_are_not_blocked_while_animating(self):
+        # MOVING/ROTATING describe the animation only; commands still apply immediately.
+        ci = CommandInterface()
+        ci.place(0, 0, Direction.NORTH)
+        ci.robot.set_status(RobotStatus.MOVING)
+        assert ci.move()
+        assert ci.report() == "0,1,NORTH"
