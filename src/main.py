@@ -78,6 +78,7 @@ class MainWindow(QMainWindow):
     def __init__(self, command_interface: CommandInterface | None = None) -> None:
         super().__init__()
         self.commands = command_interface or CommandInterface(RoverRobot(GridMap(GRID_SIZE, GRID_SIZE)))
+        grid = self.commands.robot.grid  # single source of truth for the table size
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 
@@ -94,7 +95,7 @@ class MainWindow(QMainWindow):
         self.simulator_view.setObjectName("simulatorView")
         view_layout = QVBoxLayout(self.simulator_view)
         view_layout.setContentsMargins(8, 8, 8, 8)
-        self.mujoco_view = MujocoSimulatorView(GRID_SIZE)
+        self.mujoco_view = MujocoSimulatorView(grid)
         view_layout.addWidget(self.mujoco_view)
         sim_layout.addWidget(self.simulator_view, stretch=1)
         root_layout.addLayout(sim_layout, stretch=2)
@@ -126,9 +127,9 @@ class MainWindow(QMainWindow):
         placement = QGridLayout()
         placement.setHorizontalSpacing(12)
         self.x_combo = QComboBox()
-        self.x_combo.addItems([str(i) for i in range(GRID_SIZE)])
+        self.x_combo.addItems([str(i) for i in range(grid.width)])
         self.y_combo = QComboBox()
-        self.y_combo.addItems([str(i) for i in range(GRID_SIZE)])
+        self.y_combo.addItems([str(i) for i in range(grid.height)])
         self.facing_combo = QComboBox()
         for direction in Direction:
             self.facing_combo.addItem(direction.name, direction)
@@ -213,7 +214,7 @@ class MainWindow(QMainWindow):
     # --- view updates -----------------------------------------------------------
     def _refresh(self) -> None:
         """Sync the 3D view, badge and button states with the robot."""
-        pose = self.commands.robot.get_pose()
+        pose = self.commands.robot.get_position()
         placed = pose is not None
 
         if placed:

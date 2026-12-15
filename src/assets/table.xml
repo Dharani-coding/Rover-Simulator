@@ -1,7 +1,7 @@
 <!--
   Toy robot table scene (MJCF template).
   $$name placeholders are filled in by simulator_view.build_table_xml()
-  so the board matches GRID_SIZE.
+  so the board matches the robot's GridMap.
   Cell (0, 0) is the south-west corner; +x is EAST, +y is NORTH.
 -->
 <mujoco model="toy_robot_table">
@@ -27,13 +27,13 @@
     <geom type="plane" size="5 5 0.1" material="floor"/>
 
     <body name="table">
-      <geom name="table_top" type="box" pos="0 0 ${table_top_z}" size="${table_half} ${table_half} 0.02" material="wood"/>
-      <geom name="board" type="box" pos="0 0 ${board_z}" size="${board_half} ${board_half} 0.0005" material="board"/>
+      <geom name="table_top" type="box" pos="0 0 ${table_top_z}" size="${table_half_x} ${table_half_y} 0.02" material="wood"/>
+      <geom name="board" type="box" pos="0 0 ${board_z}" size="${board_half_x} ${board_half_y} 0.0005" material="board"/>
       ${grid_lines}
-      <geom name="leg_ne" type="box" pos="${leg_offset} ${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
-      <geom name="leg_nw" type="box" pos="-${leg_offset} ${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
-      <geom name="leg_se" type="box" pos="${leg_offset} -${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
-      <geom name="leg_sw" type="box" pos="-${leg_offset} -${leg_offset} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
+      <geom name="leg_ne" type="box" pos="${leg_offset_x} ${leg_offset_y} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
+      <geom name="leg_nw" type="box" pos="-${leg_offset_x} ${leg_offset_y} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
+      <geom name="leg_se" type="box" pos="${leg_offset_x} -${leg_offset_y} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
+      <geom name="leg_sw" type="box" pos="-${leg_offset_x} -${leg_offset_y} ${leg_z}" size="0.03 0.03 ${leg_half_height}" material="wood"/>
     </body>
 
     <!--

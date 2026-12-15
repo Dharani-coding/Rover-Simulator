@@ -93,16 +93,18 @@ MuJoCo or Qt, so the toy robot rules can be unit-tested on their own.
 - MOVING: Robot is animating a one-cell move in the simulation.
 - ROTATING: Robot is animating a 90-degree turn in the simulation.
 
-Commands received while the robot is MOVING or ROTATING are ignored.
+MOVING and ROTATING only describe the animation in the 3D view. Commands are
+never blocked by them: every command updates the robot immediately, so commands
+read from a file are never dropped.
 
 ### Architectural pattern
 The application follows the Model-View-Controller (MVC) pattern:
-- Model: `RoverRobot`, `GridPose`, `Direction`, `Table` (pure robot logic and rules).
+- Model: `RoverRobot` (all robot rules), `GridMap` (table bounds), and the plain data types `RobotPose`, `Direction` and `RobotStatus`.
 - View: `MainWindow` (PyQt GUI) and `SimulationView` (MuJoCo 3D view).
-- Controller: `CommandInterface`, which validates commands against the model,
-  updates the model, then asks `MotionController` to animate the change.
+- Controller: `CommandInterface`, which passes each command to the model, then
+  asks `MotionController` to animate the change.
 
-The logical `GridPose` is the source of truth (used by REPORT). The simulated
+The logical `RobotPose` is the source of truth (used by REPORT). The simulated
 pose from MuJoCo only animates towards it and is snapped to the target cell
 when each motion finishes, so physics drift never accumulates.
 
@@ -134,9 +136,11 @@ classDiagram
         -RobotPose pose
         -RobotStatus status
         -GridMap grid
-        +set_pose(pose)
-        +get_next_pose()
-        +get_pose()
+        +set_position(x, y, facing) bool
+        +move_forward() bool
+        +rotate_left() bool
+        +rotate_right() bool
+        +get_position() RobotPose
         +set_status(status)
     }
 
@@ -156,9 +160,17 @@ classDiagram
     }
 
     class RobotPose {
-        +float x
-        +float y
-        +float theta
+        +int x
+        +int y
+        +Direction facing
+    }
+
+    class Direction {
+        <<enumeration>>
+        NORTH
+        EAST
+        SOUTH
+        WEST
     }
 
     class RobotStatus {
@@ -190,6 +202,7 @@ classDiagram
     CommandInterface --> RoverRobot
     CommandInterface --> MotionController
     RoverRobot *-- RobotPose
+    RobotPose --> Direction
     RoverRobot --> RobotStatus
     RoverRobot --> GridMap
     MotionController --> MujocoSimulation
@@ -213,30 +226,27 @@ sequenceDiagram
     User->>GUI: Click MOVE
     GUI->>CI: move()
 
-    alt Robot is not IDLE
+    CI->>R: move_forward()
+
+    alt Unplaced, or next cell is off the table
+        R-->>CI: False (pose unchanged)
         CI-->>GUI: command_finished(rejected)
-    else Robot is IDLE
-        CI->>R: get_next_pose()
+    else Next cell is on the table
+        R->>R: pose = next cell
+        R-->>CI: True
+        CI->>R: set_status(MOVING)
+        CI->>MC: move_to(new pose)
+        MC-->>CI: Return immediately
 
-        alt Target is outside grid
-            R-->>CI: Invalid target
-            CI-->>GUI: command_finished(rejected)
-        else Target is valid
-            R-->>CI: Target pose
-            CI->>R: set_status(MOVING)
-            CI->>MC: move_to(target)
-            MC-->>CI: Return immediately
-
-            loop Timer ticks until target reached
-                MC->>MJ: Set wheel velocities and step()
-                MJ-->>MC: Current simulated pose
-            end
-
-            MC->>MJ: Stop wheels
-            MC-->>CI: motion_finished(success)
-            CI->>R: Update logical pose and set IDLE
-            CI-->>GUI: command_finished(success)
+        loop Timer ticks until target reached
+            MC->>MJ: Set wheel velocities and step()
+            MJ-->>MC: Current simulated pose
         end
+
+        MC->>MJ: Stop wheels
+        MC-->>CI: motion_finished(success)
+        CI->>R: set_status(IDLE)
+        CI-->>GUI: command_finished(success)
     end
     GUI->>GUI: Update status and controls
 ```
@@ -254,13 +264,14 @@ sequenceDiagram
 
     User->>GUI: Click REPORT
     GUI->>CI: report()
-    CI->>R: get_pose()
+    CI->>R: get_position()
 
     alt Robot is UNPLACED
-        R-->>CI: No pose available
-        CI-->>GUI: "Unplaced"
+        R-->>CI: None
+        CI-->>GUI: None (shown as "robot not placed")
     else Robot is placed
-        R-->>CI: RobotPose(x, y, theta)
+        R-->>CI: RobotPose(x, y, facing)
+        CI->>CI: format as "X,Y,FACING"
         CI-->>GUI: "X,Y,FACING"
     end
     GUI->>User: Display report

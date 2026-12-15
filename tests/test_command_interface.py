@@ -130,7 +130,7 @@ class TestRobotWiring:
         ci = CommandInterface(robot)
         assert ci.robot is robot
         assert ci.place(9, 9, Direction.NORTH)
-        assert robot.get_pose() == RobotPose(9, 9, Direction.NORTH)
+        assert robot.get_position() == RobotPose(9, 9, Direction.NORTH)
 
     def test_commands_are_not_blocked_while_animating(self):
         # MOVING/ROTATING describe the animation only; commands still apply immediately.

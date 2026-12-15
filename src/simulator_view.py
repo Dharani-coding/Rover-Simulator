@@ -9,6 +9,8 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import QLabel, QSizePolicy
 
+from robotics import GridMap
+
 CELL_SIZE = 0.2  # metres per grid square
 TABLE_MARGIN = 0.1  # wooden border around the grid
 TABLE_HEIGHT = 0.75
@@ -24,10 +26,15 @@ FACING_YAW = {"EAST": 0, "NORTH": 90, "WEST": 180, "SOUTH": 270}
 TABLE_XML_PATH = Path(__file__).parent / "assets" / "table.xml"
 
 
-def cell_center(x: int, y: int, grid_size: int) -> tuple[float, float]:
-    """World (x, y) of the centre of grid cell (x, y)."""
-    half = grid_size * CELL_SIZE / 2
-    return -half + (x + 0.5) * CELL_SIZE, -half + (y + 0.5) * CELL_SIZE
+def cell_center(x: int, y: int, grid: GridMap) -> tuple[float, float]:
+    """World (x, y) in metres of the centre of grid cell (x, y).
+
+    The board is centred on the world origin, so cell (0, 0) (SOUTH WEST) is at
+    negative x and y; +x is EAST and +y is NORTH.
+    """
+    half_x = grid.width * CELL_SIZE / 2
+    half_y = grid.height * CELL_SIZE / 2
+    return -half_x + (x + 0.5) * CELL_SIZE, -half_y + (y + 0.5) * CELL_SIZE
 
 
 def yaw_quat(degrees: float) -> tuple[float, float, float, float]:
@@ -36,47 +43,53 @@ def yaw_quat(degrees: float) -> tuple[float, float, float, float]:
     return math.cos(a), 0.0, 0.0, math.sin(a)
 
 
-def build_table_xml(grid_size: int) -> str:
-    """MJCF for a table whose top is a grid_size x grid_size board.
+def build_table_xml(grid: GridMap) -> str:
+    """MJCF for a table whose top is a grid.width x grid.height board.
 
     Cell (0, 0) is the south-west corner; +x is EAST, +y is NORTH.
     """
-    board = grid_size * CELL_SIZE
-    half = board / 2
-    top_half = half + TABLE_MARGIN
+    half_x = grid.width * CELL_SIZE / 2
+    half_y = grid.height * CELL_SIZE / 2
+    top_half_x = half_x + TABLE_MARGIN
+    top_half_y = half_y + TABLE_MARGIN
     top_z = TABLE_HEIGHT
     line_z = top_z + 0.001
 
     lines = []
-    for i in range(grid_size + 1):
-        offset = -half + i * CELL_SIZE
+    for i in range(grid.width + 1):  # north-south lines between columns
+        x = -half_x + i * CELL_SIZE
         lines.append(
-            f'<geom type="box" pos="{offset} 0 {line_z}" size="{LINE_WIDTH} {half + LINE_WIDTH} 0.001" material="line"/>'
+            f'<geom type="box" pos="{x} 0 {line_z}" size="{LINE_WIDTH} {half_y + LINE_WIDTH} 0.001" material="line"/>'
         )
+    for j in range(grid.height + 1):  # east-west lines between rows
+        y = -half_y + j * CELL_SIZE
         lines.append(
-            f'<geom type="box" pos="0 {offset} {line_z}" size="{half + LINE_WIDTH} {LINE_WIDTH} 0.001" material="line"/>'
+            f'<geom type="box" pos="0 {y} {line_z}" size="{half_x + LINE_WIDTH} {LINE_WIDTH} 0.001" material="line"/>'
         )
 
     # Camera far enough above the table for the whole top to fit in view.
-    cam_z = top_z + 1.1 * top_half / math.tan(math.radians(CAMERA_FOVY / 2))
+    cam_z = top_z + 1.1 * max(top_half_x, top_half_y) / math.tan(math.radians(CAMERA_FOVY / 2))
 
     r = ROBOT_SIZE / 2
     chassis_hx = r
     chassis_hy = r - 2 * WHEEL_HALF_WIDTH
     chassis_hz = ROBOT_SIZE * 0.18
     chassis_z = WHEEL_RADIUS + chassis_hz * 0.6
-    robot_x, robot_y = cell_center(0, 0, grid_size)
+    robot_x, robot_y = cell_center(0, 0, grid)
 
     template = Template(TABLE_XML_PATH.read_text(encoding="utf-8"))
     return template.substitute(
         max_render_px=MAX_RENDER_PX,
         light_z=cam_z + 1,
         table_top_z=top_z - 0.02,
-        table_half=top_half,
+        table_half_x=top_half_x,
+        table_half_y=top_half_y,
         board_z=top_z,
-        board_half=half,
+        board_half_x=half_x,
+        board_half_y=half_y,
         grid_lines="\n      ".join(lines),
-        leg_offset=top_half - 0.05,
+        leg_offset_x=top_half_x - 0.05,
+        leg_offset_y=top_half_y - 0.05,
         leg_z=(top_z - 0.04) / 2,
         leg_half_height=(top_z - 0.04) / 2,
         robot_x=robot_x,
@@ -110,7 +123,7 @@ class MujocoSimulatorView(QLabel):
       double-click       reset to the top-down aerial view
     """
 
-    def __init__(self, grid_size: int, parent=None) -> None:
+    def __init__(self, grid: GridMap, parent=None) -> None:
         super().__init__(parent)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
@@ -118,8 +131,8 @@ class MujocoSimulatorView(QLabel):
         self.setMouseTracking(False)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
-        self.grid_size = grid_size
-        self.model = mujoco.MjModel.from_xml_string(build_table_xml(grid_size))
+        self.grid = grid
+        self.model = mujoco.MjModel.from_xml_string(build_table_xml(grid))
         self.data = mujoco.MjData(self.model)
         mujoco.mj_forward(self.model, self.data)
         self._renderer: mujoco.Renderer | None = None
@@ -142,7 +155,7 @@ class MujocoSimulatorView(QLabel):
     def set_robot_pose(self, x: int, y: int, facing: str) -> None:
         """Move the robot to grid cell (x, y) facing NORTH/EAST/SOUTH/WEST."""
         mocap_id = self.model.body("robot").mocapid[0]
-        wx, wy = cell_center(x, y, self.grid_size)
+        wx, wy = cell_center(x, y, self.grid)
         self.data.mocap_pos[mocap_id][:2] = (wx, wy)
         self.data.mocap_quat[mocap_id] = yaw_quat(FACING_YAW[facing])
         mujoco.mj_forward(self.model, self.data)

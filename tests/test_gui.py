@@ -12,7 +12,8 @@ import pytest  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from main import MainWindow  # noqa: E402
-from robotics import Direction, RobotPose  # noqa: E402
+from command_interface import CommandInterface  # noqa: E402
+from robotics import Direction, GridMap, RobotPose, RoverRobot  # noqa: E402
 from simulator_view import cell_center  # noqa: E402
 
 
@@ -47,7 +48,7 @@ class TestBeforePlace:
     def test_robot_hidden_and_not_placed(self, window):
         assert not window.mujoco_view.robot_visible
         assert window.status_badge.text() == "Not placed"
-        assert window.commands.robot.get_pose() is None
+        assert window.commands.robot.get_position() is None
 
     def test_command_buttons_disabled(self, window):
         for button in (window.move_button, window.left_button, window.right_button, window.report_button):
@@ -63,9 +64,9 @@ class TestPlace:
     def test_place_updates_robot_view_and_controls(self, window):
         place(window, 1, 2, Direction.EAST)
 
-        assert window.commands.robot.get_pose() == RobotPose(1, 2, Direction.EAST)
+        assert window.commands.robot.get_position() == RobotPose(1, 2, Direction.EAST)
         assert window.mujoco_view.robot_visible
-        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, 5))
+        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, window.commands.robot.grid))
         assert window.status_badge.text() == "Placed"
         assert window.move_button.isEnabled()
         assert "Placed at 1,2 facing EAST" in window.feedback.text()
@@ -73,8 +74,8 @@ class TestPlace:
     def test_place_again_moves_robot(self, window):
         place(window, 0, 0, Direction.NORTH)
         place(window, 4, 4, Direction.SOUTH)
-        assert window.commands.robot.get_pose() == RobotPose(4, 4, Direction.SOUTH)
-        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, 5))
+        assert window.commands.robot.get_position() == RobotPose(4, 4, Direction.SOUTH)
+        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, window.commands.robot.grid))
 
 
 class TestCommands:
@@ -87,7 +88,7 @@ class TestCommands:
         window.report_button.click()
 
         assert window.status_text.text() == "Output: 3,3,NORTH"
-        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, 5))
+        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, window.commands.robot.grid))
 
     def test_right_turn(self, window):
         place(window, 2, 2, Direction.NORTH)
@@ -100,7 +101,7 @@ class TestCommands:
         place(window, 0, 4, Direction.NORTH)
         window.move_button.click()
 
-        assert window.commands.robot.get_pose() == RobotPose(0, 4, Direction.NORTH)
+        assert window.commands.robot.get_position() == RobotPose(0, 4, Direction.NORTH)
         assert "blocked" in window.feedback.text()
         assert window.feedback.property("warning") == "true"
 
@@ -110,7 +111,7 @@ class TestCommands:
         window.right_button.click()
         window.move_button.click()
         assert window.feedback.property("warning") == "false"
-        assert window.commands.robot.get_pose() == RobotPose(1, 4, Direction.EAST)
+        assert window.commands.robot.get_position() == RobotPose(1, 4, Direction.EAST)
 
     def test_report_shows_current_pose_only_when_pressed(self, window):
         place(window, 0, 0, Direction.NORTH)
@@ -119,3 +120,36 @@ class TestCommands:
         assert window.status_text.text() == "Output: 0,0,NORTH"
         window.report_button.click()
         assert window.status_text.text() == "Output: 0,1,NORTH"
+
+
+class TestGridSize:
+    """The view, dropdowns and rules all follow the robot's GridMap."""
+
+    @pytest.fixture
+    def wide_window(self, app):
+        win = MainWindow(CommandInterface(RoverRobot(GridMap(width=7, height=3))))
+        yield win
+        win.close()
+        win.deleteLater()
+
+    def test_dropdowns_match_grid(self, wide_window):
+        assert wide_window.x_combo.count() == 7
+        assert wide_window.y_combo.count() == 3
+
+    def test_board_size_matches_grid(self, wide_window):
+        from simulator_view import CELL_SIZE
+
+        board = wide_window.mujoco_view.model.geom("board")
+        assert board.size[0] == pytest.approx(7 * CELL_SIZE / 2)
+        assert board.size[1] == pytest.approx(3 * CELL_SIZE / 2)
+
+    def test_robot_drawn_in_far_corner(self, wide_window):
+        place(wide_window, 6, 2, Direction.NORTH)
+        assert view_robot_xy(wide_window) == pytest.approx(cell_center(6, 2, wide_window.commands.robot.grid))
+
+    def test_far_corner_cell_is_inside_board(self, wide_window):
+        from simulator_view import CELL_SIZE
+
+        x, y = cell_center(6, 2, wide_window.commands.robot.grid)
+        assert x == pytest.approx(7 * CELL_SIZE / 2 - CELL_SIZE / 2)
+        assert y == pytest.approx(3 * CELL_SIZE / 2 - CELL_SIZE / 2)

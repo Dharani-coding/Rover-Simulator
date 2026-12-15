@@ -14,7 +14,7 @@ from command_parser import (
     RightCommand,
     parse_command,
 )
-from robotics import Direction, RobotPose, RoverRobot
+from robotics import Direction, RoverRobot
 
 
 class CommandInterface:
@@ -39,19 +39,23 @@ class CommandInterface:
         return self._robot
 
     def place(self, x: int, y: int, facing: Direction) -> bool:
-        return self._robot.set_pose(RobotPose(x, y, facing))
+        return self._robot.set_position(x, y, facing)
 
     def move(self) -> bool:
-        return self._commit(self._robot.get_next_pose())
+        return self._robot.move_forward()
 
     def left(self) -> bool:
-        return self._commit(self._robot.get_left_pose())
+        return self._robot.rotate_left()
 
     def right(self) -> bool:
-        return self._commit(self._robot.get_right_pose())
+        return self._robot.rotate_right()
 
     def report(self) -> str | None:
-        return self._robot.report()
+        """The REPORT output "X,Y,F", or None if the robot has not been placed."""
+        pose = self._robot.get_position()
+        if pose is None:
+            return None
+        return f"{pose.x},{pose.y},{pose.facing.value}"
 
     def execute(self, command: Command) -> str | None:
         """Run one parsed command. Returns the REPORT output, otherwise None."""
@@ -78,7 +82,3 @@ class CommandInterface:
         """
         command = parse_command(line)
         return self.execute(command) if command is not None else None
-
-    def _commit(self, target: RobotPose | None) -> bool:
-        """Apply a pose computed by the robot; None means the command is ignored."""
-        return target is not None and self._robot.set_pose(target)

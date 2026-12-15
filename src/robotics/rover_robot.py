@@ -1,19 +1,30 @@
-"""The robot model: its pose on the grid, its status and the toy robot rules."""
+"""The toy robot: its pose on the table and the rules for moving it."""
 
 from robotics.grid_map import GridMap
-from robotics.models import RobotPose, RobotStatus
+from robotics.models import Direction, RobotPose, RobotStatus
+
+# Directions in clockwise order: turning right is +1, turning left is -1.
+CLOCKWISE = [Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST]
+
+# (dx, dy) for one step forward in each direction.
+STEP = {
+    Direction.NORTH: (0, 1),
+    Direction.EAST: (1, 0),
+    Direction.SOUTH: (0, -1),
+    Direction.WEST: (-1, 0),
+}
 
 
 class RoverRobot:
-    """Holds the robot's logical pose and status, and enforces the table bounds.
+    """A robot on a grid that can never fall off.
 
-    The robot starts UNPLACED with no pose. It never accepts a pose that is off
-    the table, so it can never fall: invalid poses are rejected and the robot
-    keeps its previous pose (or stays unplaced).
+    It starts unplaced. Until it is placed, move_forward, rotate_left and
+    rotate_right do nothing and return False, and get_position returns None.
+    Any set_position or move that would leave the table is ignored (returns False).
     """
 
     def __init__(self, grid: GridMap | None = None) -> None:
-        self._grid = grid if grid is not None else GridMap()
+        self._grid = grid or GridMap()
         self._pose: RobotPose | None = None
         self._status = RobotStatus.UNPLACED
 
@@ -25,51 +36,42 @@ class RoverRobot:
     def status(self) -> RobotStatus:
         return self._status
 
-    def is_placed(self) -> bool:
-        return self._pose is not None
+    def set_status(self, status: RobotStatus) -> None:
+        """Set while an animation runs (MOVING/ROTATING), then back to IDLE."""
+        self._status = status
 
-    def get_pose(self) -> RobotPose | None:
-        """Current pose, or None if the robot has not been placed."""
+    def get_position(self) -> RobotPose | None:
+        """Current position and facing, or None if the robot has not been placed."""
         return self._pose
 
-    def set_pose(self, pose: RobotPose) -> bool:
-        """Put the robot at `pose` if it is on the table.
-
-        Used for PLACE and to commit MOVE/LEFT/RIGHT. Returns False and leaves
-        the robot unchanged if the pose is off the table.
-        """
-        if not self._grid.is_valid_cell(pose.x, pose.y):
+    def set_position(self, x: int, y: int, facing: Direction) -> bool:
+        if not self._grid.is_valid_cell(x, y):
             return False
-        self._pose = pose
+        self._pose = RobotPose(x, y, facing)
         if self._status is RobotStatus.UNPLACED:
             self._status = RobotStatus.IDLE
         return True
 
-    def get_next_pose(self) -> RobotPose | None:
-        """Pose after one MOVE, or None if unplaced or the move would leave the table."""
+    def move_forward(self) -> bool:
         if self._pose is None:
-            return None
-        target = self._pose.forward()
-        return target if self._grid.is_valid_cell(target.x, target.y) else None
+            return False
+        dx, dy = STEP[self._pose.facing]
+        new_x, new_y = self._pose.x + dx, self._pose.y + dy
+        if not self._grid.is_valid_cell(new_x, new_y):
+            return False
+        self._pose = RobotPose(new_x, new_y, self._pose.facing)
+        return True
 
-    def get_left_pose(self) -> RobotPose | None:
-        """Pose after a LEFT turn, or None if unplaced."""
-        return self._pose.turned_left() if self._pose is not None else None
+    def rotate_left(self) -> bool:
+        return self._rotate(-1)
 
-    def get_right_pose(self) -> RobotPose | None:
-        """Pose after a RIGHT turn, or None if unplaced."""
-        return self._pose.turned_right() if self._pose is not None else None
+    def rotate_right(self) -> bool:
+        return self._rotate(+1)
 
-    def set_status(self, status: RobotStatus) -> None:
-        """Set the status (e.g. MOVING while an animation runs).
-
-        An unplaced robot can only be UNPLACED, and a placed robot can never go
-        back to UNPLACED.
-        """
-        if (status is RobotStatus.UNPLACED) != (self._pose is None):
-            raise ValueError(f"Cannot set status {status.name} when placed={self.is_placed()}")
-        self._status = status
-
-    def report(self) -> str | None:
-        """Pose as "X,Y,F", or None if unplaced (REPORT is ignored)."""
-        return str(self._pose) if self._pose is not None else None
+    def _rotate(self, steps: int) -> bool:
+        if self._pose is None:
+            return False
+        index = CLOCKWISE.index(self._pose.facing)
+        new_facing = CLOCKWISE[(index + steps) % len(CLOCKWISE)]
+        self._pose = RobotPose(self._pose.x, self._pose.y, new_facing)
+        return True
