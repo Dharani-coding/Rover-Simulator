@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QLabel, QSizePolicy
 
 from simulation.mujoco_simulation import MujocoSimulation
 from simulation.scene_builder import MAX_RENDER_PX, ROBOT_GEOM_GROUP
+from simulation.view_overlay import paint_overlay
 
 
 class SimulationView(QLabel):
@@ -124,6 +125,7 @@ class SimulationView(QLabel):
         self._renderer.update_scene(self._simulation.data, camera=self.camera, scene_option=self._scene_option)
         pixels = self._renderer.render()  # (H, W, 3) uint8
         image = QImage(pixels.data, width, height, 3 * width, QImage.Format.Format_RGB888).copy()
+        paint_overlay(image, self._renderer.scene, self._simulation.grid, self.camera.azimuth)
         self.setPixmap(QPixmap.fromImage(image))
 
     def closeEvent(self, event) -> None:
