@@ -40,6 +40,9 @@
     <material name="robot_body" rgba="0.15 0.39 0.92 1"/>
     <material name="robot_wheel" rgba="0.1 0.1 0.1 1"/>
     <material name="robot_front" rgba="0.95 0.3 0.2 1"/>
+    <mesh name="front_arrow" vertex="
+      ${marker_hx} 0 -0.002   -${marker_hx} ${marker_hy} -0.002   -${marker_hx} -${marker_hy} -0.002
+      ${marker_hx} 0  0.002   -${marker_hx} ${marker_hy}  0.002   -${marker_hx} -${marker_hy}  0.002"/>
   </asset>
 
   <worldbody>
@@ -68,7 +71,7 @@
       <!-- Chassis rides above the board: only the wheels touch it (contype 0). -->
       <geom group="1" name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}"
             mass="${chassis_mass}" contype="0" conaffinity="0" material="robot_body"/>
-      <geom group="1" name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002"
+      <geom group="1" name="front_marker" type="mesh" mesh="front_arrow" pos="${marker_x} 0 ${marker_z}"
             mass="0" contype="0" conaffinity="0" material="robot_front"/>
       <body name="wheel_fl" pos="${wheel_x} ${wheel_y} ${wheel_r}">
         <joint name="wheel_fl" class="wheel"/>

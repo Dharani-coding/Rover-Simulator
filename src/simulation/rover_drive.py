@@ -14,8 +14,8 @@ import math
 from simulation.mujoco_simulation import MujocoSimulation
 from simulation.scene_builder import WHEEL_RADIUS, board_top_z, yaw_quat
 
-DRIVE_SPEED = 0.15  # m/s, forward and backward
-TURN_WHEEL_SPEED = 6.0  # rad/s, each side, for turning on the spot
+DRIVE_SPEED = 0.3  # m/s, forward and backward
+TURN_WHEEL_SPEED = 10.0  # rad/s, each side, for turning on the spot
 LEFT_WHEELS = ("wheel_fl", "wheel_rl")  # actuator names in Robot_setup.xml
 RIGHT_WHEELS = ("wheel_fr", "wheel_rr")
 
