@@ -47,53 +47,50 @@ classDiagram
     class MainWindow {
         -CommandInterface command_interface
         -SimulationView simulation_view
-        -on_command_finished(status)
+        +on_command_finished(status)
+        +set_controls_enabled(enabled)
     }
 
     class CommandInterface {
         -RoverRobot robot
         -MotionController motion
-        -CommandLogger logger
         +place(x, y, direction)
         +move()
         +left()
         +right()
         +report() str
-        +signal command_finished(status)
+        +command_finished(status)
     }
 
     class RoverRobot {
-        -Table table
-        -GridPose pose
+        -RobotPose pose
         -RobotStatus status
-        +place(pose) bool
-        +move() bool
-        +left() bool
-        +right() bool
-        +report() str
-        +is_placed() bool
+        -GridMap grid
+        +set_pose(pose)
+        +get_next_pose()
+        +get_pose()
+        +set_status(status)
     }
 
-    class Table {
-        +int width
-        +int height
-        +is_valid(x, y) bool
+    class GridMap {
+        -int width
+        -int height
+        +is_valid_cell(x, y) bool
     }
 
-    class GridPose {
-        +int x
-        +int y
-        +Direction facing
+    class MotionController {
+        -MujocoSimulation simulation
+        +move_to(target)
+        +rotate_to(heading)
+        +stop()
+        +get_simulated_pose()
+        +motion_finished(success)
     }
 
-    class Direction {
-        <<enumeration>>
-        NORTH
-        EAST
-        SOUTH
-        WEST
-        +left() Direction
-        +right() Direction
+    class RobotPose {
+        +float x
+        +float y
+        +float theta
     }
 
     class RobotStatus {
@@ -104,25 +101,12 @@ classDiagram
         ROTATING
     }
 
-    class MotionController {
-        -MujocoSimulation simulation
-        +animate_to(target GridPose)
-        +is_busy() bool
-        +signal motion_finished
-    }
-
-    class SimPose {
-        +float x
-        +float y
-        +float theta
-    }
-
     class MujocoSimulation {
         -RobotModel model
         +step()
         +set_wheel_velocity(left, right)
-        +get_body_pose() SimPose
-        +snap_to(target GridPose)
+        +get_body_pose()
+        +render()
     }
 
     class RobotModel {
@@ -130,26 +114,17 @@ classDiagram
     }
 
     class SimulationView {
-        -MujocoSimulation simulation
         +render_frame()
-    }
-
-    class CommandLogger {
-        +log_command(command, accepted)
-        +get_history()
     }
 
     MainWindow --> CommandInterface
     MainWindow --> SimulationView
     CommandInterface --> RoverRobot
     CommandInterface --> MotionController
-    CommandInterface --> CommandLogger
-    RoverRobot --> Table
-    RoverRobot *-- GridPose
+    RoverRobot *-- RobotPose
     RoverRobot --> RobotStatus
-    GridPose --> Direction
+    RoverRobot --> GridMap
     MotionController --> MujocoSimulation
-    MujocoSimulation ..> SimPose
     MujocoSimulation *-- RobotModel
     SimulationView --> MujocoSimulation
 ```
@@ -163,47 +138,39 @@ sequenceDiagram
     actor User
     participant GUI as MainWindow
     participant CI as CommandInterface
-    participant LOG as CommandLogger
     participant R as RoverRobot
-    participant T as Table
     participant MC as MotionController
     participant MJ as MujocoSimulation
-    participant SV as SimulationView
 
     User->>GUI: Click MOVE
     GUI->>CI: move()
-    alt Robot is UNPLACED, MOVING or ROTATING
-        CI->>LOG: log_command("MOVE", accepted=false)
-        CI-->>GUI: command_finished(status)
+
+    alt Robot is not IDLE
+        CI-->>GUI: command_finished(rejected)
     else Robot is IDLE
-        CI->>R: move()
-        R->>T: is_valid(next x, next y)
-        alt Next cell is off the table
-            T-->>R: false
-            R-->>CI: false (pose unchanged)
-            CI->>LOG: log_command("MOVE", accepted=false)
-            CI-->>GUI: command_finished(status)
-        else Next cell is on the table
-            T-->>R: true
-            R->>R: pose = next cell, status = MOVING
-            R-->>CI: true
-            CI->>LOG: log_command("MOVE", accepted=true)
-            CI->>MC: animate_to(robot pose)
-            MC-->>CI: returns immediately
-            loop Every timer tick until target reached
-                MC->>MJ: set_wheel_velocity(left, right)
-                MC->>MJ: step()
-                MJ-->>MC: get_body_pose()
-                SV->>MJ: render_frame()
+        CI->>R: get_next_pose()
+
+        alt Target is outside grid
+            R-->>CI: Invalid target
+            CI-->>GUI: command_finished(rejected)
+        else Target is valid
+            R-->>CI: Target pose
+            CI->>R: set_status(MOVING)
+            CI->>MC: move_to(target)
+            MC-->>CI: Return immediately
+
+            loop Timer ticks until target reached
+                MC->>MJ: Set wheel velocities and step()
+                MJ-->>MC: Current simulated pose
             end
-            MC->>MJ: set_wheel_velocity(0, 0)
-            MC->>MJ: snap_to(target)
-            MC-->>CI: motion_finished
-            CI->>R: status = IDLE
-            CI-->>GUI: command_finished(status)
+
+            MC->>MJ: Stop wheels
+            MC-->>CI: motion_finished(success)
+            CI->>R: Update logical pose and set IDLE
+            CI-->>GUI: command_finished(success)
         end
     end
-    GUI->>User: Update robot status
+    GUI->>GUI: Update status and controls
 ```
 
 ## Sequence diagram: REPORT command
@@ -215,18 +182,18 @@ sequenceDiagram
     actor User
     participant GUI as MainWindow
     participant CI as CommandInterface
-    participant LOG as CommandLogger
     participant R as RoverRobot
 
     User->>GUI: Click REPORT
     GUI->>CI: report()
-    CI->>R: report()
+    CI->>R: get_pose()
+
     alt Robot is UNPLACED
-        R-->>CI: "" (ignored)
+        R-->>CI: No pose available
+        CI-->>GUI: "Unplaced"
     else Robot is placed
-        R-->>CI: "X,Y,FACING"
+        R-->>CI: RobotPose(x, y, theta)
+        CI-->>GUI: "X,Y,FACING"
     end
-    CI->>LOG: log_command("REPORT", accepted)
-    CI-->>GUI: report text
-    GUI->>User: Show "Output: X,Y,FACING"
+    GUI->>User: Display report
 ```
