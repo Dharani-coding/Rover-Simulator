@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication,
@@ -17,13 +17,14 @@ from PyQt6.QtWidgets import (
 )
 
 from command_interface import CommandInterface
-from robotics import Direction, GridMap, RoverRobot
-from simulation import MujocoSimulation
+from robotics import Direction, GridMap, RobotStatus, RoverRobot
+from simulation import MotionController, MujocoSimulation
 from simulation.simulation_view import SimulationView
 
 APP_NAME = "RoverSim"
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "images" / "RoverSim_icon.jpeg"
 GRID_SIZE = 5
+PHYSICS_FRAME_MS = 16  # physics tick (about 60 per second)
 
 STYLESHEET = """
 QWidget { background: #fafafa; color: #111; font-size: 14px; }
@@ -85,6 +86,12 @@ class MainWindow(QMainWindow):
         self.commands = command_interface or CommandInterface(RoverRobot(), GridMap(GRID_SIZE, GRID_SIZE))
         grid = self.commands.grid  # single source of truth for the table size
         self.simulation = simulation or MujocoSimulation(grid)
+        # Drives the simulated robot to each new logical pose with its wheels.
+        self.motion = MotionController(self.simulation, self.commands.robot)
+        # Simulation loop: each tick steers the wheels and runs the physics.
+        self._physics_timer = QTimer(self)
+        self._physics_timer.setInterval(PHYSICS_FRAME_MS)
+        self._physics_timer.timeout.connect(self._on_physics_tick)
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 720)
 
@@ -191,6 +198,7 @@ class MainWindow(QMainWindow):
         y = int(self.y_combo.currentText())
         facing: Direction = self.facing_combo.currentData()
         if self.commands.place(x, y, facing):
+            self.motion.jump_to(self.commands.robot.get_position())
             self._show_feedback(f"Placed at {x},{y} facing {facing.name}.")
         else:
             self._show_feedback(f"Cannot place at {x},{y}: off the table.", warning=True)
@@ -198,18 +206,21 @@ class MainWindow(QMainWindow):
 
     def on_move(self) -> None:
         if self.commands.move():
+            self.motion.go_to(self.commands.robot.get_position())
             self._show_feedback("Moved one cell forward.")
         else:
             self._show_feedback("Move blocked: the robot would fall off the table.", warning=True)
         self._refresh()
 
     def on_left(self) -> None:
-        self.commands.left()
+        if self.commands.left():
+            self.motion.go_to(self.commands.robot.get_position())
         self._show_feedback("Turned left.")
         self._refresh()
 
     def on_right(self) -> None:
-        self.commands.right()
+        if self.commands.right():
+            self.motion.go_to(self.commands.robot.get_position())
         self._show_feedback("Turned right.")
         self._refresh()
 
@@ -219,20 +230,36 @@ class MainWindow(QMainWindow):
 
     # --- view updates -----------------------------------------------------------
     def _refresh(self) -> None:
-        """Sync the 3D view, badge and button states with the robot."""
-        pose = self.commands.robot.get_position()
-        placed = pose is not None
+        """Sync robot visibility, badge and button states with the robot.
 
-        if placed:
-            self.simulation.set_robot_pose(pose.x, pose.y, pose.facing)
-        self.simulation.set_robot_visible(placed)
-
-        self.status_badge.setText("Placed" if placed else "Not placed")
-        set_style_property(self.status_badge, "placed", "true" if placed else "false")
+        The robot's pose in the 3D view is driven by self.motion.
+        """
+        placed = self.commands.robot.get_position() is not None
+        if placed != self.simulation.robot_visible:
+            self.simulation.set_robot_visible(placed)
+        if placed and not self._physics_timer.isActive():
+            self._physics_timer.start()  # run the physics once there is a robot to move
+        self._update_badge()
 
         for button in (self.move_button, self.left_button, self.right_button, self.report_button):
             button.setEnabled(placed)
             button.setToolTip("" if placed else "Place the robot first")
+
+    def _on_physics_tick(self) -> None:
+        self.motion.update(PHYSICS_FRAME_MS / 1000)
+        self._update_badge()
+
+    def _update_badge(self) -> None:
+        status = self.commands.robot.status
+        text = {
+            RobotStatus.UNPLACED: "Not placed",
+            RobotStatus.MOVING: "Moving",
+            RobotStatus.ROTATING: "Turning",
+        }.get(status, "Placed")
+        if self.status_badge.text() == text:
+            return
+        self.status_badge.setText(text)
+        set_style_property(self.status_badge, "placed", "false" if status is RobotStatus.UNPLACED else "true")
 
     def _show_feedback(self, message: str, warning: bool = False) -> None:
         self.feedback.setText(message)

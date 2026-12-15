@@ -81,8 +81,10 @@ drop a new `.txt` / `.expected` pair in that folder.
 
 ### Layers
 1. Application layer: PyQt GUI (buttons, dropdowns, status) and the command interface that receives user commands.
-2. Robotics layer: the robot (`RoverRobot`), the environment (`GridMap`) and motion control.
-3. Simulation layer: MuJoCo simulation and 3D visualisation.
+2. Robotics layer: the robot (`RoverRobot`) and the environment (`GridMap`).
+3. Simulation layer: the MuJoCo physics simulation (`MujocoSimulation`), the
+   wheel controller that drives the simulated robot (`MotionController`) and
+   the 3D view (`SimulationView`).
 
 The robot logic in the robotics layer is pure Python with no dependency on
 MuJoCo or Qt, so the toy robot rules can be unit-tested on their own.
@@ -100,48 +102,76 @@ change (a different size, or obstacles later) without touching the robot.
 ### Robot states
 - UNPLACED: Robot is not on the table yet; every command except PLACE is ignored.
 - IDLE: Robot is placed and ready for a command.
-- MOVING: Robot is animating a one-cell move in the simulation.
-- ROTATING: Robot is animating a 90-degree turn in the simulation.
+- MOVING: The simulated robot is driving one cell forward.
+- ROTATING: The simulated robot is turning 90 degrees on the spot.
 
-MOVING and ROTATING only describe the animation in the 3D view. Commands are
+MOVING and ROTATING only describe the robot in the 3D view. Commands are
 never blocked by them: every command updates the robot immediately, so commands
-read from a file are never dropped.
+read from a file are never dropped. The simulation queues the motions and
+plays them in order.
 
 ### Architectural pattern
 The application follows the Model-View-Controller (MVC) pattern:
 - Model: `RoverRobot` (the robot), `GridMap` (the table), and the plain data types `RobotPose`, `Direction` and `RobotStatus`.
 - View: `MainWindow` (PyQt GUI) and `SimulationView` (MuJoCo 3D view).
 - Controller: `CommandInterface`, which checks each command against the
-  `GridMap`, applies it to the `RoverRobot`, then asks `MotionController` to
-  animate the change.
+  `GridMap` and applies it to the `RoverRobot`. The CLI uses it on its own;
+  in the GUI, `MainWindow` then hands the robot's new pose to `MotionController`.
 
-The logical `RobotPose` is the source of truth (used by REPORT). The simulated
-pose from MuJoCo only animates towards it and is snapped to the target cell
-when each motion finishes, so physics drift never accumulates.
+The logical `RobotPose` is the source of truth (used by REPORT). The 3D robot
+follows it with real physics, so it may stop a few millimetres off the cell
+centre; each motion aims at the true centre of the next cell, so these errors
+never build up.
 
 A single `MujocoSimulation` instance is created at start-up and shared by
 `MotionController` (drives it) and `SimulationView` (renders it).
+
+### Physics robot
+The robot is a four-wheel skid-steer robot simulated by MuJoCo
+([Robot_setup.xml](src/assets/Robot_setup.xml)):
+- A box chassis on a free joint, so MuJoCo moves it; only the wheels touch the board.
+- Four wheels on hinge joints, each with a velocity actuator. Both left wheels
+  always get the same speed, and both right wheels the same speed.
+- Forward: both sides forward. Turning left: left wheels back, right wheels forward.
+- Each wheel's torque is capped so the robot cannot tip when it starts or stops.
+
+Frames: world +x is EAST and +y is NORTH; yaw is measured from EAST towards
+NORTH (NORTH is 90 degrees). The robot's +x is its front and +y its left side.
+A wheel spins about the robot's +y axis, so a positive speed rolls it forward
+on both sides.
+
+`MotionController` is a simple feedback loop, run on every physics tick: it
+reads the robot's actual pose from MuJoCo and sets the wheel speeds, slowing
+down near the target and steering back onto the line between cells. When the
+robot is on target it stops the wheels and waits for the robot to come to rest
+before the next motion. PLACE is the only command that puts the robot straight
+onto a cell.
 
 ### Design UML
 ```mermaid
 classDiagram
     class MainWindow {
-        -CommandInterface command_interface
+        -CommandInterface commands
+        -MujocoSimulation simulation
+        -MotionController motion
         -SimulationView simulation_view
-        +on_command_finished(status)
-        +set_controls_enabled(enabled)
+        -QTimer physics_timer
+        +on_place()
+        +on_move()
+        +on_left()
+        +on_right()
+        +on_report()
     }
 
     class CommandInterface {
         -RoverRobot robot
         -GridMap grid
-        -MotionController motion
-        +place(x, y, direction)
-        +move()
-        +left()
-        +right()
+        +place(x, y, facing) bool
+        +move() bool
+        +left() bool
+        +right() bool
         +report() str
-        +command_finished(status)
+        +execute_line(line)
     }
 
     class RoverRobot {
@@ -157,18 +187,9 @@ classDiagram
     }
 
     class GridMap {
-        -int width
-        -int height
+        +int width
+        +int height
         +is_valid_cell(x, y) bool
-    }
-
-    class MotionController {
-        -MujocoSimulation simulation
-        +move_to(target)
-        +rotate_to(heading)
-        +stop()
-        +get_simulated_pose()
-        +motion_finished(success)
     }
 
     class RobotPose {
@@ -193,38 +214,58 @@ classDiagram
         ROTATING
     }
 
-    class MujocoSimulation {
-        -RobotModel model
-        +step()
-        +set_wheel_velocity(left, right)
-        +get_body_pose()
-        +render()
+    class MotionController {
+        -MujocoSimulation simulation
+        -RoverRobot robot
+        -queue motions
+        +jump_to(pose)
+        +go_to(pose)
+        +update(dt)
+        +is_busy() bool
     }
 
-    class RobotModel {
-        +string xml_path
+    class MujocoSimulation {
+        -GridMap grid
+        -MjModel model
+        -MjData data
+        +set_robot_pose(x, y, facing)
+        +set_robot_visible(visible)
+        +set_wheel_velocity(left, right)
+        +drive_forward()
+        +drive_backward()
+        +rotate_left()
+        +rotate_right()
+        +stop()
+        +advance(dt)
+        +get_robot_world_pose() tuple
+        +get_robot_velocity() tuple
+        +subscribe(listener)
     }
 
     class SimulationView {
+        -MujocoSimulation simulation
+        +request_render()
         +render_frame()
     }
 
     MainWindow --> CommandInterface
+    MainWindow --> MotionController
     MainWindow --> SimulationView
     CommandInterface --> RoverRobot
     CommandInterface --> GridMap
-    CommandInterface --> MotionController
     RoverRobot *-- RobotPose
     RobotPose --> Direction
     RoverRobot --> RobotStatus
     MotionController --> MujocoSimulation
-    MujocoSimulation *-- RobotModel
-    SimulationView --> MujocoSimulation
+    MotionController --> RoverRobot : sets status
+    MujocoSimulation --> GridMap
+    SimulationView --> MujocoSimulation : renders, subscribes
 ```
 
 ## Sequence diagram: MOVE command
 
-The motion runs on a Qt timer, so the GUI stays responsive while the robot moves.
+The command updates the logical robot at once; `MotionController` then drives
+the simulated robot there with its wheels, so the GUI stays responsive while it moves.
 
 ```mermaid
 sequenceDiagram
@@ -238,32 +279,29 @@ sequenceDiagram
 
     User->>GUI: Click MOVE
     GUI->>CI: move()
-
     CI->>R: next_position()
     R-->>CI: target pose (None if unplaced)
     CI->>G: is_valid_cell(target.x, target.y)
 
     alt Unplaced, or target is off the table
         G-->>CI: False
-        CI-->>GUI: command_finished(rejected)
+        CI-->>GUI: False (show "Move blocked")
     else Target is on the table
         G-->>CI: True
         CI->>R: move_forward()
-        CI->>R: set_status(MOVING)
-        CI->>MC: move_to(new pose)
-        MC-->>CI: Return immediately
+        CI-->>GUI: True
+        GUI->>R: get_position()
+        GUI->>MC: go_to(new pose)
+        MC->>R: set_status(MOVING)
 
-        loop Timer ticks until target reached
-            MC->>MJ: Set wheel velocities and step()
-            MJ-->>MC: Current simulated pose
+        loop Until the robot is on the target cell
+            MC->>MJ: get_robot_world_pose()
+            MC->>MJ: set_wheel_velocity(left, right)
         end
 
-        MC->>MJ: Stop wheels
-        MC-->>CI: motion_finished(success)
-        CI->>R: set_status(IDLE)
-        CI-->>GUI: command_finished(success)
+        MC->>MJ: stop()
+        MC->>R: set_status(IDLE)
     end
-    GUI->>GUI: Update status and controls
 ```
 
 ## Sequence diagram: REPORT command
@@ -286,7 +324,6 @@ sequenceDiagram
         CI-->>GUI: None (shown as "robot not placed")
     else Robot is placed
         R-->>CI: RobotPose(x, y, facing)
-        CI->>CI: format as "X,Y,FACING"
         CI-->>GUI: "X,Y,FACING"
     end
     GUI->>User: Display report

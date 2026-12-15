@@ -37,9 +37,24 @@ def place(window: MainWindow, x: int, y: int, facing: Direction) -> None:
     window.place_button.click()
 
 
+def finish_motion(window: MainWindow, max_seconds: float = 30.0) -> None:
+    """Run the physics ticks (as the window's timer would) until the robot stops."""
+    for _ in range(int(max_seconds / 0.016)):
+        if not window.motion.is_busy():
+            return
+        window._on_physics_tick()
+    raise AssertionError("robot still moving")
+
+
 def view_robot_xy(window: MainWindow) -> tuple[float, float]:
+    finish_motion(window)
     x, y, _ = window.simulation.get_robot_world_pose()
     return x, y
+
+
+def approx_cell(x: int, y: int, grid: GridMap):
+    """The physics robot stops within a few millimetres of the cell centre."""
+    return pytest.approx(cell_center(x, y, grid), abs=0.01)
 
 
 class TestBeforePlace:
@@ -64,7 +79,7 @@ class TestPlace:
 
         assert window.commands.robot.get_position() == RobotPose(1, 2, Direction.EAST)
         assert window.simulation.robot_visible
-        assert view_robot_xy(window) == pytest.approx(cell_center(1, 2, window.commands.grid))
+        assert view_robot_xy(window) == approx_cell(1, 2, window.commands.grid)
         assert window.status_badge.text() == "Placed"
         assert window.move_button.isEnabled()
         assert "Placed at 1,2 facing EAST" in window.feedback.text()
@@ -73,7 +88,7 @@ class TestPlace:
         place(window, 0, 0, Direction.NORTH)
         place(window, 4, 4, Direction.SOUTH)
         assert window.commands.robot.get_position() == RobotPose(4, 4, Direction.SOUTH)
-        assert view_robot_xy(window) == pytest.approx(cell_center(4, 4, window.commands.grid))
+        assert view_robot_xy(window) == approx_cell(4, 4, window.commands.grid)
 
 
 class TestCommands:
@@ -86,7 +101,7 @@ class TestCommands:
         window.report_button.click()
 
         assert window.status_text.text() == "Output: 3,3,NORTH"
-        assert view_robot_xy(window) == pytest.approx(cell_center(3, 3, window.commands.grid))
+        assert view_robot_xy(window) == approx_cell(3, 3, window.commands.grid)
 
     def test_right_turn(self, window):
         place(window, 2, 2, Direction.NORTH)
@@ -94,6 +109,47 @@ class TestCommands:
         window.report_button.click()
         assert window.status_text.text() == "Output: 2,2,EAST"
         assert "Turned right" in window.feedback.text()
+
+
+class TestDriving:
+    def test_move_is_driven_not_teleported(self, window):
+        place(window, 0, 0, Direction.NORTH)
+        window.move_button.click()
+
+        # The logical pose changes at once; the robot then drives there.
+        assert window.commands.robot.get_position() == RobotPose(0, 1, Direction.NORTH)
+        start_y = window.simulation.get_robot_world_pose()[1]
+        assert start_y == pytest.approx(cell_center(0, 0, window.commands.grid)[1])
+        for _ in range(10):
+            window._on_physics_tick()
+        assert window.status_badge.text() == "Moving"
+        assert window.simulation.get_robot_world_pose()[1] > start_y
+
+        finish_motion(window)
+        assert window.status_badge.text() == "Placed"
+        assert view_robot_xy(window) == approx_cell(0, 1, window.commands.grid)
+
+    def test_turn_shows_turning(self, window):
+        place(window, 2, 2, Direction.NORTH)
+        window.left_button.click()
+        window._on_physics_tick()
+        assert window.status_badge.text() == "Turning"
+        finish_motion(window)
+        _, _, yaw = window.simulation.get_robot_world_pose()
+        assert yaw == pytest.approx(180, abs=2)  # WEST
+
+    def test_place_while_driving_jumps(self, window):
+        place(window, 0, 0, Direction.NORTH)
+        window.move_button.click()
+        window._on_physics_tick()
+        place(window, 4, 4, Direction.SOUTH)
+        assert not window.motion.is_busy()
+        assert view_robot_xy(window) == approx_cell(4, 4, window.commands.grid)
+
+    def test_physics_runs_once_placed(self, window):
+        assert not window._physics_timer.isActive()
+        place(window, 1, 1, Direction.EAST)
+        assert window._physics_timer.isActive()
 
     def test_blocked_move_warns_and_keeps_pose(self, window):
         place(window, 0, 4, Direction.NORTH)
@@ -143,7 +199,7 @@ class TestGridSize:
 
     def test_robot_drawn_in_far_corner(self, wide_window):
         place(wide_window, 6, 2, Direction.NORTH)
-        assert view_robot_xy(wide_window) == pytest.approx(cell_center(6, 2, wide_window.commands.grid))
+        assert view_robot_xy(wide_window) == approx_cell(6, 2, wide_window.commands.grid)
 
     def test_far_corner_cell_is_inside_board(self, wide_window):
         from simulation.mujoco_simulation import CELL_SIZE

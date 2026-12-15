@@ -5,6 +5,26 @@
   Cell (0, 0) is the south-west corner; +x is EAST, +y is NORTH.
 -->
 <mujoco model="toy_robot_table">
+  <!-- Small, stiff contacts: a short timestep and the implicitfast integrator keep it stable. -->
+  <option timestep="${timestep}" integrator="implicitfast"/>
+
+  <default>
+    <!-- The table: friction for the wheels to grip. -->
+    <geom friction="1 0.005 0.0001"/>
+    <default class="wheel">
+      <!-- Hinge about the wheel's axle (body +y); a little damping and armature for stability. -->
+      <joint type="hinge" axis="0 1 0" damping="0.0005" armature="0.0001"/>
+      <!-- Cylinder axis is its local z; euler 90 about x turns it onto the axle (y). -->
+      <geom type="cylinder" euler="90 0 0" size="${wheel_r} ${wheel_hw}" mass="${wheel_mass}"
+            friction="1 0.005 0.0001" group="1" material="robot_wheel"/>
+    </default>
+    <default class="drive">
+      <!-- Velocity servo: torque = kv * (target speed - wheel speed), capped by forcerange
+           so the robot cannot pull a wheelie when it starts or stops. -->
+      <velocity kv="${motor_kv}" ctrlrange="-${max_wheel_speed} ${max_wheel_speed}"
+                forcelimited="true" forcerange="-${max_wheel_torque} ${max_wheel_torque}"/>
+    </default>
+  </default>
   <visual>
     <global offwidth="${max_render_px}" offheight="${max_render_px}"/>
     <headlight ambient="0.5 0.5 0.5" diffuse="0.7 0.7 0.7" specular="0 0 0"/>
@@ -36,20 +56,47 @@
     </body>
 
     <!--
-      Robot: one box chassis + 4 wheels, footprint = half a grid cell.
-      Local frame: +x is the robot's front, origin on the board surface.
-      Mocap body so its pose can be set directly from Python.
+      Robot: a four-wheel skid-steer (differential-drive) robot, footprint = half a grid cell.
+      Frames: +x is the robot's front, +y its left side, +z up; origin is on the board
+      surface, midway between the wheels. Its free joint lets MuJoCo move it.
+      Wheels spin about their body's +y axis (hinge axis "0 1 0"), so a positive
+      wheel velocity rolls the robot forward (+x) on every wheel, left or right.
       Its geoms are in group 1 so the view can hide the robot until it is placed.
     -->
-    <body name="robot" mocap="true" pos="${robot_x} ${robot_y} ${robot_z}" quat="${robot_quat}">
-      <geom group="1" name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}" material="robot_body"/>
-      <geom group="1" name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002" material="robot_front"/>
-      <geom group="1" name="wheel_fl" type="cylinder" pos="${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom group="1" name="wheel_fr" type="cylinder" pos="${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom group="1" name="wheel_rl" type="cylinder" pos="-${wheel_x} ${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
-      <geom group="1" name="wheel_rr" type="cylinder" pos="-${wheel_x} -${wheel_y} ${wheel_r}" euler="90 0 0" size="${wheel_r} ${wheel_hw}" material="robot_wheel"/>
+    <body name="robot" pos="${robot_x} ${robot_y} ${robot_z}" quat="${robot_quat}">
+      <freejoint name="robot_root"/>
+      <!-- Chassis rides above the board: only the wheels touch it (contype 0). -->
+      <geom group="1" name="chassis" type="box" pos="0 0 ${chassis_z}" size="${chassis_hx} ${chassis_hy} ${chassis_hz}"
+            mass="${chassis_mass}" contype="0" conaffinity="0" material="robot_body"/>
+      <geom group="1" name="front_marker" type="box" pos="${marker_x} 0 ${marker_z}" size="${marker_hx} ${marker_hy} 0.002"
+            mass="0" contype="0" conaffinity="0" material="robot_front"/>
+      <body name="wheel_fl" pos="${wheel_x} ${wheel_y} ${wheel_r}">
+        <joint name="wheel_fl" class="wheel"/>
+        <geom name="wheel_fl" class="wheel"/>
+      </body>
+      <body name="wheel_rl" pos="-${wheel_x} ${wheel_y} ${wheel_r}">
+        <joint name="wheel_rl" class="wheel"/>
+        <geom name="wheel_rl" class="wheel"/>
+      </body>
+      <body name="wheel_fr" pos="${wheel_x} -${wheel_y} ${wheel_r}">
+        <joint name="wheel_fr" class="wheel"/>
+        <geom name="wheel_fr" class="wheel"/>
+      </body>
+      <body name="wheel_rr" pos="-${wheel_x} -${wheel_y} ${wheel_r}">
+        <joint name="wheel_rr" class="wheel"/>
+        <geom name="wheel_rr" class="wheel"/>
+      </body>
     </body>
 
     <camera name="aerial" pos="0 0 ${camera_z}" fovy="${camera_fovy}"/>
   </worldbody>
+
+  <!-- One velocity actuator per wheel; Python gives both left ones the same command,
+       and both right ones the same command. -->
+  <actuator>
+    <velocity name="wheel_fl" joint="wheel_fl" class="drive"/>
+    <velocity name="wheel_rl" joint="wheel_rl" class="drive"/>
+    <velocity name="wheel_fr" joint="wheel_fr" class="drive"/>
+    <velocity name="wheel_rr" joint="wheel_rr" class="drive"/>
+  </actuator>
 </mujoco>
