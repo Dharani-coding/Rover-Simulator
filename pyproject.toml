@@ -27,10 +27,16 @@ only-include = [
     "src/command_interface.py",
     "src/command_logger.py",
     "src/command_parser.py",
+    "src/crash_handler.py",
     "src/main.py",
+    "src/resources.py",
 ]
 
 [dependency-groups]
+build = [
+    "pillow>=13.0.0",
+    "pyinstaller>=6.22.3",
+]
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
@@ -53,3 +59,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 # E/W: pycodestyle (flake8's style checks), F: pyflakes (unused imports, undefined names), I: import order.
 select = ["E", "F", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# main.py installs the crash handler before its other imports (see the top of the file).
+"src/main.py" = ["E402"]

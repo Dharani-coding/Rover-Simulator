@@ -1,5 +1,9 @@
 import sys
-from pathlib import Path
+
+import crash_handler
+
+if __name__ == "__main__":
+    crash_handler.install()
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QIcon
@@ -18,12 +22,13 @@ from PyQt6.QtWidgets import (
 
 from command_interface import CommandInterface
 from command_logger import CommandLogger
+from resources import resource_path
 from robotics import Direction, GridMap, RobotStatus, RoverRobot
 from simulation import MotionController, MujocoSimulation, RoverDrive
 from simulation.simulation_view import SimulationView
 
 APP_NAME = "RoverSim"
-APP_ICON_PATH = Path(__file__).resolve().parent.parent / "images" / "RoverSim_icon.jpeg"
+APP_ICON_PATH = resource_path("images/RoverSim_icon.jpeg")
 GRID_SIZE = 5
 PHYSICS_FRAME_MS = 16  # physics tick (about 60 per second)
 
@@ -288,9 +293,7 @@ class MainWindow(QMainWindow):
 
 
 def main() -> None:
-    if sys.platform == "win32":
-        # Give the app its own taskbar identity so Windows shows the RoverSim
-        # icon instead of the Python interpreter's icon.
+    if sys.platform == "win32" and not getattr(sys, "frozen", False):
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)

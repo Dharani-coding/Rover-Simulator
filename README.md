@@ -84,6 +84,22 @@ They cover the three examples from the brief (`example_a`, `example_b`,
 moves blocked at every edge, invalid lines, and case/spacing. To add a case,
 drop a new `.txt` / `.expected` pair in that folder.
 
+## Windows executable
+
+```bash
+scripts/build_exe.sh    # Git Bash; needs uv
+```
+
+Builds `release/RoverSim-<version>-windows.zip` with PyInstaller (config in
+[`roversim.spec`](roversim.spec)). Unzip it and run `RoverSim.exe` (GUI) or
+`roversim-cli.exe` (same as `roversim`: a commands file or stdin). No Python
+install needed. The version comes from `pyproject.toml`.
+
+The zip also holds the user docs from [`docs/release/`](docs/release/)
+(`Instructions.md`, `RELEASE_NOTES.md`) and the example command files from
+`tests/data/` as `test_data/`. The build stops if `RELEASE_NOTES.md` has no
+`## <version>` section, so add one before each release.
+
 ## Architecture design
 
 ### Layers

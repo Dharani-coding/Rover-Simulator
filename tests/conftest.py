@@ -20,6 +20,7 @@ FILE_LEVELS = {
     "robotics/test_rover_robot.py": "unit",
     "test_command_parser.py": "unit",
     "test_command_logger.py": "unit",
+    "test_crash_handler.py": "unit",
     "simulation/test_scene_builder.py": "unit",
     "simulation/test_view_overlay.py": "unit",
     # Several modules together (real MuJoCo physics, real Qt widgets).

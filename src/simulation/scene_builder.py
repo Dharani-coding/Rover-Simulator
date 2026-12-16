@@ -10,9 +10,9 @@ front and +y its left side.
 """
 
 import math
-from pathlib import Path
 from string import Template
 
+from resources import resource_path
 from robotics import Direction, GridMap
 
 CELL_SIZE = 0.2  # metres per grid square
@@ -36,7 +36,7 @@ MAX_WHEEL_SPEED = 20.0  # rad/s
 ROBOT_GEOM_GROUP = 1  # MuJoCo geom group of the robot's parts in Robot_setup.xml
 # Yaw (degrees, about +z) for each facing; the robot's front is its local +x.
 FACING_YAW = {Direction.EAST: 0, Direction.NORTH: 90, Direction.WEST: 180, Direction.SOUTH: 270}
-SCENE_XML_PATH = Path(__file__).parent.parent / "assets" / "Robot_setup.xml"
+SCENE_XML_PATH = resource_path("src/assets/Robot_setup.xml")
 
 
 def cell_center(x: int, y: int, grid: GridMap) -> tuple[float, float]:

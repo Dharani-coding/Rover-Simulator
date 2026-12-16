@@ -6,19 +6,19 @@ changes the simulation.
 
 import math
 from functools import cache
-from pathlib import Path
 
 import mujoco
 import numpy as np
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 
+from resources import resource_path
 from robotics import GridMap
 from simulation.scene_builder import CELL_SIZE, TABLE_MARGIN, board_top_z, cell_center
 
 COMPASS_RADIUS = 26  # px
 HINT_RADIUS = 20  # px, the round 3D-view badge
-HINT_ICON_PATH = Path(__file__).resolve().parent.parent.parent / "images" / "3d-view.png"
+HINT_ICON_PATH = resource_path("images/3d-view.png")
 
 _LABEL_COLOR = QColor(40, 40, 40)
 _PANEL_COLOR = QColor(255, 255, 255, 200)
