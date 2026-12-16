@@ -100,6 +100,21 @@ The zip also holds the user docs from [`docs/release/`](docs/release/)
 `tests/data/` as `test_data/`. The build stops if `RELEASE_NOTES.md` has no
 `## <version>` section, so add one before each release.
 
+### Releasing
+
+Pushing a version tag publishes a GitHub release with the zip
+([`release.yml`](.github/workflows/release.yml)):
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow runs the lint and test jobs, checks the tag matches the version in
+`pyproject.toml`, builds the zip, runs `roversim-cli.exe` on every test file,
+and publishes the release with that version's section of `RELEASE_NOTES.md`
+as its notes.
+
 ## Architecture design
 
 ### Layers

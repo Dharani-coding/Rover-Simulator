@@ -1,0 +1,82 @@
+name: Release
+
+# Push a version tag to publish a GitHub release with the Windows zip:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tag must match the version in pyproject.toml, and
+# docs/release/RELEASE_NOTES.md must have a "## <version>" section: its text
+# becomes the release notes.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release and upload the zip
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          VERSION=$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match pyproject.toml version ${VERSION} (expected v${VERSION})"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the exe and zip
+        run: scripts/build_exe.sh
+
+      - name: Smoke test roversim-cli.exe on the bundled test data
+        run: |
+          failed=0
+          for commands in dist/RoverSim/test_data/*.txt; do
+            expected="${commands%.txt}.expected"
+            if diff <(dist/RoverSim/roversim-cli.exe "$commands" 2>/dev/null | tr -d '\r') <(tr -d '\r' < "$expected") > /dev/null; then
+              echo "PASS  $(basename "$commands")"
+            else
+              echo "::error::FAIL  $(basename "$commands")"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Extract this version's release notes
+        run: |
+          # Lines after "## <version>" up to the next "## " heading.
+          awk -v heading="## ${{ steps.version.outputs.version }}" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' docs/release/RELEASE_NOTES.md > release_notes.md
+          cat release_notes.md
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "release/RoverSim-${{ steps.version.outputs.version }}-windows.zip" \
+            --verify-tag \
+            --title "RoverSim ${{ steps.version.outputs.version }}" \
+            --notes-file release_notes.md
