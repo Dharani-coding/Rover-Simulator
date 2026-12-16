@@ -155,7 +155,6 @@ Model-View-Controller, in three layers:
 Helpers: `CommandLogger` (SAVE LOG), `crash_handler` (error reports), `resources` (data files in the exe).
 
 Key ideas:
-
 - **Robot and table are separate.** `CommandInterface` asks the robot where a
   command would take it and checks that against `GridMap` before moving, so the
   "never fall off" rule lives in one place.
