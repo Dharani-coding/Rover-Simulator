@@ -1,11 +1,23 @@
-<img src="images/RoverSim_icon.jpeg" alt="RoverSim icon" width="120" align="left"/>
+<p align="center">
+  <img src="images/RoverSim_icon.jpeg" alt="RoverSim icon" width="120"/>
+</p>
 
-# RoverSim
+<h1 align="center">RoverSim</h1>
 
-A toy robot simulator with a 3D MuJoCo view and a PyQt6 control panel.
-<br clear="left"/>
+<p align="center">
+  A toy robot simulator with a 3D MuJoCo view and a PyQt6 control panel.
+  <br/><br/>
+  <a href="https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml"><img src="https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml/badge.svg" alt="Tests"/></a>
+  <a href="https://github.com/Dharani-coding/Toy-Robot-Simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Dharani-coding/Toy-Robot-Simulator" alt="Latest release"/></a>
+</p>
 
-[![Tests](https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml/badge.svg)](https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml)
+![RoverSim app](images/screenshot.png)
+
+## Download
+
+For Windows 10/11 (64-bit), no install needed: download the zip from the
+[latest release](https://github.com/Dharani-coding/Toy-Robot-Simulator/releases/latest),
+unzip it and follow `Instructions.md` inside.
 
 ## Rules
 
@@ -24,6 +36,7 @@ A toy robot moves on a 5 x 5 tabletop; (0,0) is the SOUTH WEST corner.
 ## Getting started
 
 Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python version for you).
+The 3D view needs OpenGL, which may be missing over Remote Desktop or in some virtual machines.
 
 ```bash
 git clone https://github.com/Dharani-coding/Toy-Robot-Simulator.git
@@ -62,6 +75,20 @@ $ printf "PLACE 1,1,NORTH\nJUMP\nMOVE\nREPORT\n" | uv run roversim
 line 2: Unknown command: 'JUMP' (ignored)
 1,2,NORTH
 ```
+
+### The 3D app
+
+Choose X, Y and Facing and click **PLACE ROBOT**, then drive with **MOVE**,
+**LEFT** and **RIGHT**; **REPORT** shows the position. In the 3D view, drag to
+rotate (left button) or pan (right button), scroll to zoom, double-click to
+reset the camera.
+
+### Logs
+
+Files are written to a `log` folder in the current directory:
+
+- `RoverSim_log_<date>_<time>.txt`: the commands used, saved by **SAVE LOG** in the app.
+- `RoverSim_crash_<date>_<time>.txt`: details of an unexpected error; the app shows a message and closes.
 
 ## Tests
 
@@ -117,77 +144,26 @@ as its notes.
 
 ## Architecture design
 
-### Layers
-1. Application layer: PyQt GUI (buttons, dropdowns, status) and the command interface that receives user commands.
-2. Robotics layer: the robot (`RoverRobot`) and the environment (`GridMap`).
-3. Simulation layer, one job per module:
-   - `scene_builder`: builds the MuJoCo scene (table, grid, robot) from the `GridMap`.
-   - `MujocoSimulation`: the running world: model, state, physics clock and change notifications.
-   - `RoverDrive`: the robot's wheel commands and pose readings, like a hardware driver.
-   - `MotionController`: drives the robot cell to cell, using only `RoverDrive`.
-   - `SimulationView`: the Qt widget that renders the world.
+Model-View-Controller, in three layers:
 
-The robot logic in the robotics layer is pure Python with no dependency on
-MuJoCo or Qt, so the toy robot rules can be unit-tested on their own.
+| Layer | Modules | Role |
+|---|---|---|
+| Application | `MainWindow`, `CommandInterface`, `cli` | GUI and CLI; `CommandInterface` is the controller |
+| Robotics | `RoverRobot`, `GridMap` | The model: robot and table, pure Python (no Qt or MuJoCo) |
+| Simulation | `MujocoSimulation`, `RoverDrive`, `MotionController`, `SimulationView` | 3D physics world, wheels, motion and rendering |
 
-The robot and its environment are kept separate, as in most robotics software:
-- `RoverRobot`: the robot itself: its pose, orientation, status and behaviour
-  (where a move would take it, moving and turning). It knows nothing about the table.
-- `GridMap`: the environment: tabletop dimensions, valid cells and boundaries.
+Helpers: `CommandLogger` (SAVE LOG), `crash_handler` (error reports), `resources` (data files in the exe).
 
-`CommandInterface` brings them together: it asks the robot where a command would
-take it, checks that position against the map, and only then moves the robot.
-This keeps the "never fall off the table" rule in one place, and lets the map
-change (a different size, or obstacles later) without touching the robot.
-
-### Robot states
-- UNPLACED: Robot is not on the table yet; every command except PLACE is ignored.
-- IDLE: Robot is placed and ready for a command.
-- MOVING: The simulated robot is driving one cell forward.
-- ROTATING: The simulated robot is turning 90 degrees on the spot.
-
-MOVING and ROTATING only describe the robot in the 3D view. Commands are
-never blocked by them: every command updates the robot immediately, so commands
-read from a file are never dropped. The simulation queues the motions and
-plays them in order.
-
-### Architectural pattern
-The application follows the Model-View-Controller (MVC) pattern:
-- Model: `RoverRobot` (the robot), `GridMap` (the table), and the plain data types `RobotPose`, `Direction` and `RobotStatus`.
-- View: `MainWindow` (PyQt GUI) and `SimulationView` (MuJoCo 3D view).
-- Controller: `CommandInterface`, which checks each command against the
-  `GridMap` and applies it to the `RoverRobot`. The CLI uses it on its own;
-  in the GUI, `MainWindow` then hands the robot's new pose to `MotionController`.
-
-The logical `RobotPose` is the source of truth (used by REPORT). The 3D robot
-follows it with real physics, so it may stop a few millimetres off the cell
-centre; each motion aims at the true centre of the next cell, so these errors
-never build up.
-
-A single `MujocoSimulation` instance is created at start-up and shared:
-`RoverDrive` drives the robot in it, `MainWindow` runs its clock, and
-`SimulationView` renders it.
-
-### Physics robot
-The robot is a four-wheel skid-steer robot simulated by MuJoCo
-([Robot_setup.xml](src/assets/Robot_setup.xml)):
-- A box chassis on a free joint, so MuJoCo moves it; only the wheels touch the board.
-- Four wheels on hinge joints, each with a velocity actuator. Both left wheels
-  always get the same speed, and both right wheels the same speed.
-- Forward: both sides forward. Turning left: left wheels back, right wheels forward.
-- Each wheel's torque is capped so the robot cannot tip when it starts or stops.
-
-Frames: world +x is EAST and +y is NORTH; yaw is measured from EAST towards
-NORTH (NORTH is 90 degrees). The robot's +x is its front and +y its left side.
-A wheel spins about the robot's +y axis, so a positive speed rolls it forward
-on both sides.
-
-`MotionController` is a simple feedback loop, run on every physics tick: it
-reads the robot's actual pose from MuJoCo and sets the wheel speeds, slowing
-down near the target and steering back onto the line between cells. When the
-robot is on target it stops the wheels and waits for the robot to come to rest
-before the next motion. PLACE is the only command that puts the robot straight
-onto a cell.
+Key ideas:
+- **Robot and table are separate.** `CommandInterface` asks the robot where a
+  command would take it and checks that against `GridMap` before moving, so the
+  "never fall off" rule lives in one place.
+- **The logical pose is the truth.** Every command updates `RoverRobot` at once
+  (REPORT reads it); the 3D robot follows, with motions queued, so no command is dropped.
+- **Physics robot.** A four-wheel skid-steer robot in MuJoCo
+  ([Robot_setup.xml](src/assets/Robot_setup.xml)). `MotionController` is a
+  feedback loop that steers the wheels to the centre of each cell.
+- **Robot states:** `UNPLACED`, `IDLE`, `MOVING`, `ROTATING` (the last two only describe the 3D view).
 
 ### Design UML
 ```mermaid
@@ -209,12 +185,19 @@ classDiagram
     class CommandInterface {
         -RoverRobot robot
         -GridMap grid
+        -CommandLogger logger
         +place(x, y, facing) bool
         +move() bool
         +left() bool
         +right() bool
         +report() str
         +execute_line(line)
+    }
+
+    class CommandLogger {
+        -list command_history
+        +log_command(command)
+        +save_log() Path
     }
 
     class RoverRobot {
@@ -308,6 +291,7 @@ classDiagram
     MainWindow --> SimulationView
     CommandInterface --> RoverRobot
     CommandInterface --> GridMap
+    CommandInterface --> CommandLogger
     RoverRobot *-- RobotPose
     RobotPose --> Direction
     RoverRobot --> RobotStatus
@@ -319,10 +303,9 @@ classDiagram
     SimulationView --> MujocoSimulation : renders, subscribes
 ```
 
-## Sequence diagram: MOVE command
+### Sequence: MOVE
 
-The command updates the logical robot at once; `MotionController` then drives
-the simulated robot there with its wheels, so the GUI stays responsive while it moves.
+The logical robot moves at once; the 3D robot then drives there.
 
 ```mermaid
 sequenceDiagram
@@ -361,9 +344,9 @@ sequenceDiagram
     end
 ```
 
-## Sequence diagram: REPORT command
+### Sequence: REPORT
 
-REPORT reads the logical pose only; it never touches the simulation.
+Reads the logical pose only; never the simulation.
 
 ```mermaid
 sequenceDiagram
