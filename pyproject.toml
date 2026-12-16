@@ -1,5 +1,5 @@
 [project]
-name = "toy-robot-simulator"
+name = "rover-simulator"
 version = "0.1.0"
 description = "RoverSim: a toy robot simulator with a 3D MuJoCo view and a PyQt6 control panel"
 readme = "README.md"

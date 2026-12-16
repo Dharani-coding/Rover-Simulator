@@ -7,8 +7,8 @@
 <p align="center">
   A toy rover robot simulator with a 3D MuJoCo view and a PyQt6 control panel.
   <br/><br/>
-  <a href="https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml"><img src="https://github.com/Dharani-coding/Toy-Robot-Simulator/actions/workflows/tests.yml/badge.svg" alt="Tests"/></a>
-  <a href="https://github.com/Dharani-coding/Toy-Robot-Simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Dharani-coding/Toy-Robot-Simulator" alt="Latest release"/></a>
+  <a href="https://github.com/Dharani-coding/Rover-Simulator/actions/workflows/tests.yml"><img src="https://github.com/Dharani-coding/Rover-Simulator/actions/workflows/tests.yml/badge.svg" alt="Tests"/></a>
+  <a href="https://github.com/Dharani-coding/Rover-Simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Dharani-coding/Rover-Simulator" alt="Latest release"/></a>
 </p>
 
 ![RoverSim app](images/screenshot.png)
@@ -16,7 +16,7 @@
 ## Download
 
 For Windows 10/11 (64-bit), no install needed: download the zip from the
-[latest release](https://github.com/Dharani-coding/Toy-Robot-Simulator/releases/latest),
+[latest release](https://github.com/Dharani-coding/Rover-Simulator/releases/latest),
 unzip it and follow `Instructions.md` inside.
 
 ## Rules
@@ -39,8 +39,8 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python version 
 The 3D view needs OpenGL, which may be missing over Remote Desktop or in some virtual machines.
 
 ```bash
-git clone https://github.com/Dharani-coding/Toy-Robot-Simulator.git
-cd Toy-Robot-Simulator
+git clone https://github.com/Dharani-coding/Rover-Simulator.git
+cd Rover-Simulator
 uv sync
 ```
 
