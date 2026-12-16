@@ -11,6 +11,8 @@
   <a href="https://github.com/Dharani-coding/Rover-Simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Dharani-coding/Rover-Simulator" alt="Latest release"/></a>
 </p>
 
+![RoverSim demo](images/demo.gif)
+
 ![RoverSim app](images/screenshot.png)
 
 ## Download
